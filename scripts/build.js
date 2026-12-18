@@ -6,7 +6,8 @@ for (const [extractor, outfile] of [['apps-script', 'dist/BankStatementParser.gs
                                     ['pdfjs', 'dist/browser-bundle.js']]) {
   await build({
     stdin: {
-      contents: "export * from './src/core/index.js'; export * from './src/extractors/" + extractor + ".js';",
+      contents: "export * from './src/core/index.js'; export * from './src/extractors/" + extractor + ".js';" +
+        (extractor === 'pdfjs' ? "export * from './src/exporters/download.js';" : ""),
       resolveDir: process.cwd()
     },
     bundle: true, format: 'iife', globalName: 'BankStatementParser',

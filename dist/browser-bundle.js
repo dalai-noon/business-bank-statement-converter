@@ -24,14 +24,19 @@ var BankStatementParser = (() => {
     ParserDbs: () => ParserDbs,
     ParserOcbc: () => ParserOcbc,
     ParserUob: () => ParserUob,
+    accountSuffix: () => accountSuffix,
     assertStatementReadyForImport: () => assertStatementReadyForImport,
     checkStatementContinuity: () => checkStatementContinuity,
+    downloadCSV: () => downloadCSV,
+    downloadName: () => downloadName,
+    downloadWorkbook: () => downloadWorkbook,
     extractPdfText: () => extractPdfText,
     pageText: () => pageText,
     parseStatement: () => parseStatement,
     parseStatements: () => parseStatements,
     pickParser: () => pickParser,
     prepareFixtureText: () => prepareFixtureText,
+    previewData: () => previewData,
     registerParser: () => registerParser,
     splitCurrencySections: () => splitCurrencySections,
     toCSV: () => toCSV,
@@ -1162,8 +1167,8 @@ var BankStatementParser = (() => {
     "incoming",
     "balance"
   ];
-  function toRows(input, { columns = defaults, currencies, includeHeaders = true } = {}) {
-    const rows = includeHeaders ? [columns.slice()] : [];
+  function toRows(input, { columns: columns2 = defaults, currencies, includeHeaders = true } = {}) {
+    const rows = includeHeaders ? [columns2.slice()] : [];
     for (const statement of Array.isArray(input) ? input : [input]) {
       if (currencies && !currencies.includes(statement.currency)) continue;
       for (const tx of statement.transactions) {
@@ -1174,7 +1179,7 @@ var BankStatementParser = (() => {
           currency: statement.currency,
           date: dayKey(tx.date)
         };
-        rows.push(columns.map((key) => {
+        rows.push(columns2.map((key) => {
           var _a;
           return (_a = row[key]) != null ? _a : "";
         }));
@@ -1277,6 +1282,62 @@ var BankStatementParser = (() => {
     } finally {
       await task.destroy();
     }
+  }
+
+  // src/exporters/download.js
+  var columns = ["date", "description", "outgoing", "incoming", "balance", "currency", "bank", "accountNumber"];
+  var headers = ["Date", "Description", "Withdrawal", "Deposit", "Balance", "Currency", "Bank", "Account Number"];
+  function accountSuffix(statement) {
+    const digits2 = String(statement.accountNumber || "").replace(/\D/g, "");
+    return digits2.length > 4 ? digits2.slice(-4) : "XXXX";
+  }
+  function downloadName(statements) {
+    var _a, _b, _c;
+    const first = statements[0];
+    const end = ((_a = first.statementPeriod) == null ? void 0 : _a.end) || ((_b = first.transactions.at(-1)) == null ? void 0 : _b.date) || ((_c = first.statementPeriod) == null ? void 0 : _c.start);
+    const month = dayKey(end).slice(0, 7) || "UNDATED";
+    const currency = statements.length > 1 ? "MULTI" : first.currency;
+    return [month, first.bank, accountSuffix(first), currency].join("_");
+  }
+  function previewData(statements) {
+    const rows = [];
+    let count = 0;
+    for (const statement of statements) {
+      count += statement.transactions.length;
+      if (rows.length >= 10) continue;
+      const sample = { ...statement, transactions: statement.transactions.slice(0, 10 - rows.length) };
+      rows.push(...toRows(sample, {
+        includeHeaders: false,
+        columns: ["date", "currency", "description", "outgoing", "incoming", "balance"]
+      }));
+    }
+    return { rows, count };
+  }
+  function downloadCSV(statements) {
+    return headers.join(",") + "\r\n" + toCSV(statements, { columns, includeHeaders: false, escapeFormulas: true });
+  }
+  function downloadWorkbook(statements, xlsx) {
+    var _a;
+    const book = xlsx.utils.book_new();
+    for (const statement of statements) {
+      const rows = toRows(statement, { columns, includeHeaders: false });
+      for (const row of rows) {
+        if (row[0]) row[0] = Date.parse(row[0] + "T00:00:00Z") / 864e5 + 25569;
+        row[7] = String(row[7]);
+      }
+      const sheet = xlsx.utils.aoa_to_sheet([headers, ...rows]);
+      sheet["!cols"] = [16, 55, 17, 17, 17, 12, 12, 22].map((wch) => ({ wch }));
+      sheet["!autofilter"] = { ref: sheet["!ref"] };
+      for (let i = 2; i <= rows.length + 1; i++) {
+        if (((_a = sheet["A" + i]) == null ? void 0 : _a.t) === "n") sheet["A" + i].z = "dd mmm yyyy";
+        for (const column of ["C", "D", "E"]) {
+          const cell = sheet[column + i];
+          if ((cell == null ? void 0 : cell.t) === "n") cell.z = "#,##0.00";
+        }
+      }
+      xlsx.utils.book_append_sheet(book, sheet, statement.currency);
+    }
+    return book;
   }
   return __toCommonJS(stdin_exports);
 })();

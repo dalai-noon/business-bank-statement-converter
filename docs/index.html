@@ -34,7 +34,11 @@ table{border-spacing:0;width:100%;font-size:14px;font-variant-numeric:tabular-nu
 td,th{padding:12px;text-align:right;white-space:nowrap;border-bottom:1px solid #e6efec}
 th{position:sticky;top:0;background:#204846;color:white}
 td:nth-child(-n+3),th:nth-child(-n+3){text-align:left}
-td:nth-child(3){white-space:normal;min-width:220px}
+td:nth-child(3){min-width:200px;max-width:32ch;overflow:hidden;text-overflow:ellipsis}
+#csv,#reset{background:white;color:#006854;border:1px solid #81aca3}
+#filenames{overflow-wrap:anywhere;font-size:14px}
+#summary{font-weight:650}
+#reset{padding:8px 14px}
 small{color:#486661}
 details{margin:18px 0;max-width:720px}
 summary{cursor:pointer;color:#006854;font-weight:650}
@@ -62,16 +66,19 @@ li{margin:8px 0}
 </label>
 <p id="status" role="status"></p>
 <section id="results" hidden>
+<header><span id="summary"></span><button id="reset">Reset</button></header>
 <div id="checks"></div>
 <div class="tools">
 <label>Currency <select id="currency"></select></label>
-<button id="csv">Download CSV</button><button id="excel">Download Excel (.xlsx)</button>
+<button id="excel">Download Excel (.xlsx)</button><button id="csv">Download CSV</button>
 </div>
-<div class="scroll"><table><thead><tr><th>Date<th>Currency<th>Description<th>Outgoing<th>Incoming<th>Balance</tr></thead><tbody></tbody></table></div>
-<p><small>Downloads include all columns for the selected currencies. Check the rows against the PDF before importing. Blank balances were unavailable on individual rows.</small></p>
+<div id="filenames">
+</div>
+<div class="scroll"><table><thead><tr><th>Date<th>Currency<th>Description<th>Withdrawal<th>Deposit<th>Balance</tr></thead><tbody></tbody></table></div>
+<p><small>Excel creates one sheet per currency. CSV keeps the selected currencies in a single file.</small></p>
 </section>
 </main>
-<script src="browser-bundle.js?v=b88adc21ed9e1c16"></script>
+<script src="browser-bundle.js?v=b6bd58c1bc22292a"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script>
 const api = BankStatementParser;
@@ -81,8 +88,7 @@ let statements = [], request = 0;
 const selected = () => statements.filter(s => !filter.value || s.currency === filter.value);
 function preview() {
   const data = selected();
-  const rows = api.toRows(data, {includeHeaders:false,
-    columns:['date','currency','description','outgoing','incoming','balance']});
+  const { rows, count } = api.previewData(data);
   const body = document.querySelector('tbody');
   body.replaceChildren();
   for (const row of rows) {
@@ -90,17 +96,29 @@ function preview() {
     for (const cell of row) tr.insertCell().textContent = typeof cell === 'number' ? cell.toFixed(2) : cell;
   }
   const failed = data.some(s => !s.balanceCheck.passed);
-  statusLine.textContent = rows.length + ' transactions. ' + (failed ? 'A balance check failed. Select a currency that passed to download its rows.' : 'Review the preview before downloading.');
-  $('csv').disabled = failed || !rows.length;
-  $('excel').disabled = failed || !rows.length || !window.XLSX;
+  statusLine.textContent = 'Showing ' + rows.length + ' of ' + count + ' transactions. ' +
+    (failed ? 'Review the failed balance check before importing.' : 'Your download includes all ' + count + ' transactions.');
+  $('csv').disabled = failed || !count;
+  $('excel').disabled = failed || !count || !window.XLSX;
+  const name = api.downloadName(data);
+  $('filenames').textContent = failed ? '' : (window.XLSX ? name + '.xlsx   /   ' : '') + name + '.csv';
   if (!window.XLSX) statusLine.textContent += ' Excel tool unavailable. Reconnect and reload for Excel.';
 }
-async function read(file) {
-  const current = ++request;
+function reset() {
+  request++;
+  $('file').value = '';
+  $('csv').disabled = $('excel').disabled = true;
+  filter.replaceChildren();
+  $('summary').textContent = $('filenames').textContent = statusLine.textContent = '';
   $('results').hidden = true;
   document.querySelector('tbody').replaceChildren();
   $('checks').replaceChildren();
   statements = [];
+}
+$('reset').onclick = reset;
+async function read(file) {
+  reset();
+  const current = request;
   statusLine.textContent = 'Reading your PDF locally...';
   try {
     const pdf = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
@@ -112,7 +130,7 @@ async function read(file) {
       statements = api.parseStatements(text);
     } catch (error) {
       const messages = {
-        'Unsupported statement layout.': 'Unsupported layout. Could not identify the bank from the PDF headings. Try the original PDF downloaded from your bank.',
+        'Unsupported statement layout.': 'Unsupported statement. Choose an ANEXT, DBS, OCBC or UOB business statement.',
         'Multiple bank parsers match this statement.': 'The PDF matches more than one bank. Choose a statement for a single account.',
         'Unsupported UOB currency or column layout.': 'UOB detected. The withdrawal, deposit and balance columns must all be in SGD.',
         'Multiple UOB accounts require separate parsing.': 'This UOB statement includes multiple accounts. Choose one account per PDF.'
@@ -138,6 +156,10 @@ async function read(file) {
       statusLine.textContent = 'No active currencies. All sections have zero balances and no transactions.';
       return;
     }
+    const first = statements[0];
+    const date = value => value?.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const period = [date(first.statementPeriod?.start), date(first.statementPeriod?.end)].filter(Boolean).join(' - ');
+    $('summary').textContent = [first.bank, '****' + api.accountSuffix(first), period].filter(Boolean).join('  |  ');
     filter.replaceChildren(new Option('All currencies',''));
     $('checks').replaceChildren();
     for (const s of statements) {
@@ -147,6 +169,7 @@ async function read(file) {
       badge.className = check.passed ? '' : 'fail';
       badge.textContent = s.bank + ' ' + s.currency + ' | Balance Check ' +
         (check.passed ? 'Passed' : 'Failed - ' + (s.parseWarning || check.reason)) +
+        ' | ' + s.transactions.length + ' transactions' +
         (s.closingBalance == null ? '' : ' | Closing ' + s.closingBalance.toFixed(2));
       $('checks').append(badge);
     }
@@ -170,19 +193,19 @@ document.ondrop = event => {
   event.preventDefault();
   drop.classList.remove('active');
   if (event.dataTransfer.files.length === 1) read(event.dataTransfer.files[0]);
-  else statusLine.textContent = 'Please drop one PDF at a time.';
+  else { reset(); statusLine.textContent = 'Please drop one PDF at a time.'; }
 };
 $('csv').onclick = () => {
+  const data = selected();
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([api.toCSV(selected(), {escapeFormulas:true})], {type:'text/csv;charset=utf-8'}));
-  link.download = 'transactions.csv';
+  link.href = URL.createObjectURL(new Blob([api.downloadCSV(data)], {type:'text/csv;charset=utf-8'}));
+  link.download = api.downloadName(data) + '.csv';
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 };
 $('excel').onclick = () => {
-  const book = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(api.toRows(selected())), 'Transactions');
-  XLSX.writeFile(book, 'transactions.xlsx');
+  const data = selected();
+  XLSX.writeFile(api.downloadWorkbook(data, XLSX), api.downloadName(data) + '.xlsx');
 };
 </script>
 </template>

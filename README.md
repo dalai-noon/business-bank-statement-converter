@@ -11,12 +11,16 @@ Your statement stays in your browser. No installation or sign-in is needed.
 
 1. [Open the converter](https://thedanieltan.github.io/business-bank-statement-parser/).
    Click **Choose PDF** or drag your statement into the box.
-2. Compare the preview and closing balance with the PDF. If you see several
+2. Compare the first 10 rows and closing balance with the PDF. If you see several
    currencies, leave **All currencies** selected or pick the one you need.
 3. Look for **Balance Check Passed**. If a check fails, review that currency
    against the PDF. You can download a currency that passed separately.
 4. Click **Download Excel (.xlsx)** to open the transactions in a workbook.
-   Choose **Download CSV** if your accounting software asks for a CSV file.
+   Excel gives each currency its own sheet. Choose **Download CSV** for a
+   single file. Both downloads include every transaction in your selection.
+
+The file name uses the month the statement ends, the bank, the last four
+account digits and the currency. **Reset** clears the preview.
 
 Before adding the rows to your records, check whether someone has already
 imported that month. The converter doesn't keep a history of your files.
