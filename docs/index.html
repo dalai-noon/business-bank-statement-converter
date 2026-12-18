@@ -1,9 +1,14 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.sheetjs.com https://cdn.jsdelivr.net; style-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.sheetjs.com https://cdn.jsdelivr.net; style-src 'unsafe-inline'; frame-src 'self'; worker-src blob:; connect-src 'none'; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Statement to spreadsheet</title>
+<style>
+html,body,iframe{margin:0;border:0;width:100%;height:100%;display:block}
+</style>
+<body>
+<template id="converter">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f3f6f5;color:#153535;font:16px/1.5 system-ui,sans-serif}
@@ -150,4 +155,28 @@ $('excel').onclick = () => {
   XLSX.writeFile(book, 'transactions.xlsx');
 };
 </script>
+</template>
+<script>
+// The hosted converter gets its own opaque origin. The surrounding page
+// cannot read the selected file, transaction table or generated downloads.
+const template = document.getElementById('converter');
+if (location.protocol === 'file:') {
+  const local = template.innerHTML;
+  document.open();
+  document.write('<!doctype html><title>Bank statement converter</title>' + local);
+  document.close();
+} else {
+  const frame = document.createElement('iframe');
+  frame.title = 'Bank statement converter';
+  frame.setAttribute('sandbox', 'allow-scripts allow-downloads');
+  const policy = "default-src 'none'; script-src 'unsafe-inline' " + new URL('browser-bundle.js', location.href).href +
+    " https://cdn.sheetjs.com https://cdn.jsdelivr.net;" +
+    " style-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'";
+  frame.srcdoc = '<!doctype html><html lang="en"><meta charset="utf-8">' +
+    '<meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
+    '<title>Bank statement converter</title>' + template.innerHTML + '</html>';
+  document.body.append(frame);
+}
+</script>
+</body>
 </html>
