@@ -52,6 +52,10 @@ small{color:#486661}
   h1{margin-top:24px}
   #drop{padding:20px 12px;margin-top:18px}
 }
+#agreement{display:flex;align-items:flex-start;gap:10px;font-weight:600;cursor:pointer}
+#consent{flex:0 0 auto;width:20px;height:20px;accent-color:#006854;margin:2px 0}
+#drop[aria-disabled="true"]{cursor:not-allowed;background:#f4f6f6;border-color:#9cafad}
+#drop[aria-disabled="true"] .button{background:#566e6c;cursor:not-allowed}
 #status:empty{display:none}
 </style>
 <main>
@@ -59,20 +63,23 @@ small{color:#486661}
 <h1>Statement to spreadsheet</h1>
 <p>Supports ANEXT, DBS, OCBC and UOB. Your PDF stays in your browser.</p>
 <ol id="steps" aria-label="How to convert your statement">
-<li><strong>Choose a PDF</strong><span>Drop your bank statement below or select it from your device.</span></li>
+<li><strong>Choose a PDF</strong><span>Read and accept the terms for this PDF, then choose or drop your statement.</span></li>
 <li><strong>Check the preview</strong><span>Compare the first 10 rows and closing balance with your PDF.</span></li>
 <li><strong>Download Excel or CSV</strong><span>Download all rows or select one currency. Each selected currency must pass its balance check.</span></li>
 </ol>
-<label id="drop">
+<aside id="notice" aria-labelledby="terms-title">
+<strong id="terms-title">Disclaimer and Terms of Use</strong><p>
+The parser can miss or misread transactions even when the balance check passes. You are responsible for checking the full export against your original statement.</p>
+<p>This tool is provided without warranty. To the extent permitted by law, the creator and contributors are not liable for losses arising from use of the tool or reliance on its output.</p>
+<p><strong>Indemnity.</strong> By using this parser, you agree to indemnify and hold harmless the creator and contributors against third-party claims, damages, liabilities and reasonable legal expenses arising from your misuse of the parser, unauthorised processing of information or failure to verify its output.</p>
+</aside>
+<label id="agreement"><input id="consent" type="checkbox" required autocomplete="off" aria-describedby="notice"><span>I have read and agree to the Disclaimer and Terms of Use, including the indemnity clause.</span></label>
+
+<label id="drop" aria-disabled="true">
 <svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="#006854" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M7 28v9h30v-9M22 29V6M12 16 22 6 32 16"/></svg>
 <strong>Drop a statement PDF here</strong>
-<span class="button">Choose PDF</span><input id="file" type="file" aria-describedby="notice" accept=".pdf,application/pdf">
+<span class="button">Choose PDF</span><input id="file" type="file" disabled aria-describedby="notice" accept=".pdf,application/pdf">
 </label>
-<aside id="notice" aria-label="Accuracy and liability disclaimer">
-<strong>Check your results before using them.</strong>
-The parser can miss or misread transactions even when the balance check passes. You are responsible for checking the full export against your original statement.
-<p>This tool is provided without warranty. To the extent permitted by law, the creator and contributors are not liable for losses arising from use of the tool or reliance on its output.</p>
-</aside>
 <p id="status" role="status"></p>
 <section id="results" hidden>
 <header><span id="summary"></span><button id="reset">Reset</button></header>
@@ -87,13 +94,35 @@ The parser can miss or misread transactions even when the balance check passes. 
 <p><small>Excel creates one sheet per currency. CSV keeps the selected currencies in a single file.</small></p>
 </section>
 </main>
-<script src="browser-bundle.js?v=b6bd58c1bc22292a"></script>
+<script src="browser-bundle.js?v=bc787e3f10c20eea"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script>
 const api = BankStatementParser;
 const $ = id => document.getElementById(id);
 const drop = $('drop'), filter = $('currency'), statusLine = $('status');
 let statements = [], request = 0;
+const consent = $('consent');
+function updateConsent() {
+  $('file').disabled = !consent.checked;
+  drop.setAttribute('aria-disabled', String(!consent.checked));
+}
+function requireConsent() {
+  if (consent.checked) return true;
+  reset();
+  statusLine.textContent = 'Please read and accept the terms before choosing a PDF.';
+  consent.focus();
+  return false;
+}
+consent.checked = false;
+updateConsent();
+consent.onchange = () => {
+  updateConsent();
+  if (!consent.checked) reset();
+  else if ($('results').hidden) statusLine.textContent = '';
+};
+drop.onclick = event => {
+  if (!requireConsent()) event.preventDefault();
+};
 const selected = () => statements.filter(s => !filter.value || s.currency === filter.value);
 function preview() {
   const data = selected();
@@ -107,6 +136,9 @@ function preview() {
   const failed = data.some(s => !s.balanceCheck.passed);
   statusLine.textContent = 'Showing ' + rows.length + ' of ' + count + ' transactions. ' +
     (failed ? 'Review the failed balance check before importing.' : 'Your download includes all ' + count + ' transactions.');
+  if (data.some(s => s.bank === 'ANEXT' && s.statementTotals)) {
+    statusLine.textContent += ' ANEXT daily balances appear on the last transaction of each day when printed.';
+  }
   $('csv').disabled = failed || !count;
   $('excel').disabled = failed || !count || !window.XLSX;
   const name = api.downloadName(data);
@@ -115,6 +147,8 @@ function preview() {
 }
 function reset() {
   request++;
+  consent.checked = false;
+  updateConsent();
   $('file').value = '';
   $('csv').disabled = $('excel').disabled = true;
   filter.replaceChildren();
@@ -126,6 +160,8 @@ function reset() {
 }
 $('reset').onclick = reset;
 async function read(file) {
+  if (!requireConsent()) return;
+  // Consume one acknowledgement before loading PDF.js or reading any bytes.
   reset();
   const current = request;
   statusLine.textContent = 'Reading your PDF locally...';
@@ -196,11 +232,12 @@ $('file').onchange = event => {
   if (file) read(file);
   event.target.value = '';
 };
-document.ondragover = event => { event.preventDefault(); drop.classList.add('active'); };
+document.ondragover = event => { event.preventDefault(); if (consent.checked) drop.classList.add('active'); };
 document.ondragleave = () => drop.classList.remove('active');
 document.ondrop = event => {
   event.preventDefault();
   drop.classList.remove('active');
+  if (!requireConsent()) return;
   if (event.dataTransfer.files.length === 1) read(event.dataTransfer.files[0]);
   else { reset(); statusLine.textContent = 'Please drop one PDF at a time.'; }
 };

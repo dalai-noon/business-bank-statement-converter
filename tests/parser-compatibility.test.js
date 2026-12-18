@@ -47,7 +47,7 @@ ANEXT.com.sg
   assert.deepStrictEqual(plain(anext.parse(legacy)), base, 'legacy ANEXT full output contract changed');
   assert.deepStrictEqual(plain(anext.parse(modern)), {
     ...base,
-    transactions: transactions.map(t => ({ ...t, balance: null })),
+    transactions: transactions.map((t, i) => ({ ...t, balance: i === 2 ? 105.04 : null })),
     statementTotals: { debit: 20, credit: 25.04, interest: 0.04 }
   }, 'current ANEXT full output contract changed');
 

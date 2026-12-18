@@ -183,6 +183,7 @@ var BankStatementParser = (() => {
     return (sections.find((s) => s.currency === "SGD") || sections[0]).text;
   }
   function transactionId(statement, row, index) {
+    const idBalance = statement.bank === "ANEXT" && statement.statementTotals ? null : row.balance;
     const key = JSON.stringify([
       statement.bank,
       statement.accountNumber,
@@ -190,7 +191,7 @@ var BankStatementParser = (() => {
       dayKey(row.date),
       row.outgoing,
       row.incoming,
-      row.balance,
+      idBalance,
       index
     ]);
     let a = 2166136261, b = 5381;
@@ -286,7 +287,7 @@ var BankStatementParser = (() => {
       const isNew = /Account Summary|Daily\s+Balance|Total Debit|Total Credit/i.test(section);
       const res = isNew ? this._extractNewFormat(section) : this._extractTransactions(section);
       let closingBalance = res.closingBalance !== void 0 && res.closingBalance !== null ? res.closingBalance : null;
-      if (closingBalance === null) {
+      if (!isNew && closingBalance === null) {
         for (let i = res.transactions.length - 1; i >= 0; i--) {
           if (res.transactions[i].balance !== null) {
             closingBalance = res.transactions[i].balance;
@@ -319,7 +320,7 @@ var BankStatementParser = (() => {
      * Extractor for the NEW ANEXT layout (Account Summary + Daily Balance).
      *   - Opening & Closing come from the Account Summary (authoritative).
      *   - Each transaction shows only Debit + Credit (one is "-"); balances are
-     *     daily, shown intermittently and ignored here.
+     *     daily and belong to the last transaction of the date.
      *   - OCR puts each transaction's amounts on their OWN line; for grouped
      *     transfers the descriptions come first, then one amount line each, then
      *     a lone daily-balance line. So we pair descriptions (in order) with the
@@ -370,6 +371,22 @@ var BankStatementParser = (() => {
       });
       const transactions = [];
       const pending = [];
+      const daily = /* @__PURE__ */ new Map();
+      let lastPaired = null;
+      function recordBalance(tx, value) {
+        var _a;
+        if (!tx || value === "-" || value == null) return;
+        const key = (_a = tx.date) == null ? void 0 : _a.getTime();
+        const amount2 = toNumber(value);
+        if (daily.has(key) && daily.get(key) !== amount2) tx.conflict = true;
+        daily.set(key, amount2);
+      }
+      function pair(tx, tokens) {
+        if (!tx) return;
+        tx.amounts = tokens;
+        lastPaired = tx;
+        recordBalance(tx, tokens[2]);
+      }
       lines.forEach(function(line) {
         const m = line.match(dateHead);
         if (m) {
@@ -379,11 +396,14 @@ var BankStatementParser = (() => {
           const t = {
             date: self._parseAnextDate(m[1]),
             description: toks2.join(" ").trim(),
-            amounts: trailing.indexOf("-") !== -1 ? trailing : null,
-            payerPayee: ""
+            amounts: null
           };
           transactions.push(t);
-          if (t.amounts === null) pending.push(t);
+          if (trailing.includes("-")) pair(t, trailing);
+          else {
+            pending.push(t);
+            if (trailing.length === 1) recordBalance(t, trailing[0]);
+          }
           return;
         }
         const toks = line.split(/\s+/).filter(function(x) {
@@ -393,22 +413,27 @@ var BankStatementParser = (() => {
           return AMT.test(x);
         });
         if (allAmt && toks.indexOf("-") !== -1) {
-          if (pending.length) pending.shift().amounts = toks;
+          pair(pending.shift(), toks);
         } else if (allAmt) {
+          if (toks.length === 1) recordBalance(lastPaired, toks[0]);
         } else if (transactions.length) {
           transactions[transactions.length - 1].description += " " + line;
         }
       });
-      const out = transactions.map(function(t) {
+      const out = transactions.map(function(t, index) {
+        var _a, _b, _c, _d;
         const a = t.amounts || [];
         const debit = a[0], credit = a[1];
         const desc = t.description;
+        const day = (_a = t.date) == null ? void 0 : _a.getTime();
+        const lastOfDay = day !== ((_c = (_b = transactions[index + 1]) == null ? void 0 : _b.date) == null ? void 0 : _c.getTime());
         return {
           date: t.date,
           description: desc,
           outgoing: debit && debit !== "-" ? self._toNumber(debit) : null,
           incoming: credit && credit !== "-" ? self._toNumber(credit) : null,
-          balance: null,
+          balance: lastOfDay ? (_d = daily.get(day)) != null ? _d : null : null,
+          ...t.conflict ? { parseWarning: "Conflicting daily balances" } : {},
           payerPayee: self._extractCounterparty(desc)
         };
       });

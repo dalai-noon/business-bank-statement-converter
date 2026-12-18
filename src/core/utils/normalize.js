@@ -51,8 +51,11 @@ export function primarySection(text) {
 
 // Two independent 32-bit accumulators for a portable, non-cryptographic row key.
 export function transactionId(statement, row, index) {
+  // Previously the ANEXT daily format always hashed null for the balance.
+  // Keep those IDs stable when reimporting a statement parsed before this fix.
+  const idBalance = statement.bank === 'ANEXT' && statement.statementTotals ? null : row.balance;
   const key = JSON.stringify([statement.bank, statement.accountNumber, statement.currency,
-    dayKey(row.date), row.outgoing, row.incoming, row.balance, index]);
+    dayKey(row.date), row.outgoing, row.incoming, idBalance, index]);
   let a = 2166136261, b = 5381;
   for (let i = 0; i < key.length; i++) {
     a = Math.imul(a ^ key.charCodeAt(i), 16777619);

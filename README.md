@@ -10,7 +10,9 @@ Your statement stays in your browser. No installation or sign-in is needed.
 ## How to use the converter
 
 1. [Open the converter](https://thedanieltan.github.io/business-bank-statement-parser/).
-   Click **Choose PDF** or drag your statement into the box.
+   Read the [Disclaimer and Terms of Use](#disclaimer-and-terms-of-use)
+   and tick the acknowledgement box. Choose or drop one PDF. Each new
+   PDF requires a fresh acknowledgement.
 2. Compare the first 10 rows and closing balance with the PDF. If you see several
    currencies, leave **All currencies** selected or pick the one you need.
 3. Look for **Balance Check Passed**. If a check fails, review that currency
@@ -22,10 +24,14 @@ Your statement stays in your browser. No installation or sign-in is needed.
 The file name uses the month the statement ends, the bank, the last four
 account digits and the currency. **Reset** clears the preview.
 
+On ANEXT statements with a Daily Balance column, the printed balance appears
+on the last transaction of that day. Other rows stay blank when the bank
+doesn't provide a balance. Older statements keep their per-transaction balances.
+
 Before adding the rows to your records, check whether someone has already
 imported that month. The converter doesn't keep a history of your files.
 
-## Accuracy and liability
+## Disclaimer and Terms of Use
 
 The parser can miss or misread transactions even when the balance check
 passes. You are responsible for checking the full export against your
@@ -34,6 +40,10 @@ original statement.
 This tool is provided without warranty. To the extent permitted by law,
 the creator and contributors are not liable for losses arising from use
 of the tool or reliance on its output.
+
+**Indemnity.** By using this parser, you agree to indemnify and hold harmless the creator and contributors against third-party claims, damages, liabilities and reasonable legal expenses arising from your misuse of the parser, unauthorised processing of information or failure to verify its output.
+
+The browser checks your acknowledgement locally. It does not store or send a record of acceptance.
 
 ## Automate the monthly import
 

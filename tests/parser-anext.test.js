@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import parser from 'business-bank-statement-parser/anext';
-import { checkStatementContinuity, assertStatementReadyForImport } from 'business-bank-statement-parser';
+import { parseStatement, toRows, checkStatementContinuity, assertStatementReadyForImport } from 'business-bank-statement-parser';
 
 test('parser-anext regression', () => {
   const parse = text => parser.parse(text);
@@ -37,12 +37,13 @@ ANEXT.com.sg
   const droppedPageFirstRow = valid.replace('02 Jul 2026 Interest Earned - 0.04\n', '');
   const missing = parse(droppedPageFirstRow);
   assert.strictEqual(missing.balanceCheck.passed, false);
-  assert.match(missing.balanceCheck.reason, /credit total|closing balance/i);
+  assert.match(missing.balanceCheck.reason, /running balance breaks at transaction 2/i);
 
   const wrongAmount = valid.replace('- 25.00', '- 24.00');
   const amountMismatch = parse(wrongAmount);
   assert.strictEqual(amountMismatch.balanceCheck.passed, false);
-  assert.match(amountMismatch.balanceCheck.reason, /credit total/i);
+  assert.match(amountMismatch.balanceCheck.reason, /running balance breaks at transaction 3/i);
+  assert.equal(amountMismatch.balanceCheck.parsedTotals.credit, 24.04);
 
   assert.equal(checkStatementContinuity({openingBalance: 100}, 99.99).ok, false);
   assert.throws(() => assertStatementReadyForImport(parse(wrongAmount), 100), /validation failed/i);
@@ -72,4 +73,26 @@ test('ANEXT strips repeated period headers without losing a transaction or payee
     const split = statement.replaceAll(' Period:', '\nPeriod:');
     assert.deepEqual(parser.parse(split).transactions, parsed.transactions);
   }
+});
+
+test('ANEXT daily balances survive inline and grouped amounts without inventing intraday figures', () => {
+  const text = [
+    'ANEXT Bank Account Statement', 'SGD', 'Account Summary', 'Opening Balance 10.00',
+    'Total Debit 12.00', 'Total Credit 3.00', 'of which Interest Earned 0.00',
+    'Closing Balance 1.00', 'Date Description Debit Credit Daily Balance',
+    '01 Jan 2030 DEMO CREDIT - 2.00 0.00', '01 Jan 2030 DEMO DEBIT 12.00 -',
+    '02 Jan 2030 DEMO CREDIT', '02 Jan 2030 DEMO CREDIT',
+    '- 0.50', '- 0.50', '1.00'
+  ].join('\n');
+  const s = parseStatement(text);
+  assertStatementReadyForImport(s);
+  assert.deepEqual(toRows(s, { columns:['balance'], includeHeaders:false }), [[''],[0],[''],[1]]);
+  const noDaily = parseStatement(text.replace('2.00 0.00', '2.00').replace(/\n1\.00$/, ''));
+  assert.deepEqual(noDaily.transactions.map(t => t.txId), s.transactions.map(t => t.txId));
+  assert.ok(noDaily.transactions.every(t => t.balance === null));
+  for (const damaged of [
+    text.replace('2.00 0.00', '2.00 0.01'),
+    text.replace('12.00 -', '12.00 - 0.01'),
+    text.replace('Closing Balance 1.00', 'Missing')
+  ]) assert.throws(() => assertStatementReadyForImport(parseStatement(damaged)), /validation failed/i);
 });

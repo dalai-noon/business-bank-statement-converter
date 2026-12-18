@@ -94,7 +94,7 @@ export const ParserAnext = {
     // layout uses the last transaction's running balance.
     let closingBalance = (res.closingBalance !== undefined && res.closingBalance !== null)
       ? res.closingBalance : null;
-    if (closingBalance === null) {
+    if (!isNew && closingBalance === null) {
       for (let i = res.transactions.length - 1; i >= 0; i--) {
         if (res.transactions[i].balance !== null) { closingBalance = res.transactions[i].balance; break; }
       }
@@ -135,7 +135,7 @@ export const ParserAnext = {
    * Extractor for the NEW ANEXT layout (Account Summary + Daily Balance).
    *   - Opening & Closing come from the Account Summary (authoritative).
    *   - Each transaction shows only Debit + Credit (one is "-"); balances are
-   *     daily, shown intermittently and ignored here.
+   *     daily and belong to the last transaction of the date.
    *   - OCR puts each transaction's amounts on their OWN line; for grouped
    *     transfers the descriptions come first, then one amount line each, then
    *     a lone daily-balance line. So we pair descriptions (in order) with the
@@ -176,6 +176,25 @@ export const ParserAnext = {
 
     const transactions = [];
     const pending = []; // transactions whose amounts appear on a later line
+    const daily = new Map();
+    let lastPaired = null;
+
+    // A daily balance may share the amount line or follow it on its own.
+    // Keep the printed figure even when it disagrees with the running total.
+    function recordBalance(tx, value) {
+      if (!tx || value === '-' || value == null) return;
+      const key = tx.date?.getTime();
+      const amount = toNumber(value);
+      if (daily.has(key) && daily.get(key) !== amount) tx.conflict = true;
+      daily.set(key, amount);
+    }
+
+    function pair(tx, tokens) {
+      if (!tx) return;
+      tx.amounts = tokens;
+      lastPaired = tx;
+      recordBalance(tx, tokens[2]);
+    }
 
     lines.forEach(function (line) {
       const m = line.match(dateHead);
@@ -186,34 +205,40 @@ export const ParserAnext = {
         const t = {
           date: self._parseAnextDate(m[1]),
           description: toks.join(' ').trim(),
-          amounts: (trailing.indexOf('-') !== -1) ? trailing : null,
-          payerPayee: ''
+          amounts: null
         };
         transactions.push(t);
-        if (t.amounts === null) pending.push(t); // amounts on a following line
+        if (trailing.includes('-')) pair(t, trailing);
+        else {
+          pending.push(t);
+          if (trailing.length === 1) recordBalance(t, trailing[0]);
+        }
         return;
       }
       const toks = line.split(/\s+/).filter(function (x) { return x.length; });
       const allAmt = toks.length > 0 && toks.every(function (x) { return AMT.test(x); });
       if (allAmt && toks.indexOf('-') !== -1) {
-        if (pending.length) pending.shift().amounts = toks; // amount line for next pending txn
+        pair(pending.shift(), toks);
       } else if (allAmt) {
-        // lone number(s) = daily balance -- ignore
+        if (toks.length === 1) recordBalance(lastPaired, toks[0]);
       } else if (transactions.length) {
         transactions[transactions.length - 1].description += ' ' + line; // desc continuation
       }
     });
 
-    const out = transactions.map(function (t) {
+    const out = transactions.map(function (t, index) {
       const a = t.amounts || [];
       const debit = a[0], credit = a[1];
       const desc = t.description;
+      const day = t.date?.getTime();
+      const lastOfDay = day !== transactions[index + 1]?.date?.getTime();
       return {
         date: t.date,
         description: desc,
         outgoing: (debit && debit !== '-') ? self._toNumber(debit) : null,
         incoming: (credit && credit !== '-') ? self._toNumber(credit) : null,
-        balance: null,
+        balance: lastOfDay ? daily.get(day) ?? null : null,
+        ...(t.conflict ? { parseWarning: 'Conflicting daily balances' } : {}),
         payerPayee: self._extractCounterparty(desc)
       };
     });
