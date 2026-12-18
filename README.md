@@ -25,6 +25,16 @@ account digits and the currency. **Reset** clears the preview.
 Before adding the rows to your records, check whether someone has already
 imported that month. The converter doesn't keep a history of your files.
 
+## Accuracy and liability
+
+The parser can miss or misread transactions even when the balance check
+passes. You are responsible for checking the full export against your
+original statement.
+
+This tool is provided without warranty. To the extent permitted by law,
+the creator and contributors are not liable for losses arising from use
+of the tool or reliance on its output.
+
 ## Automate the monthly import
 
 Copy this prompt into your coding agent. You can describe your workbook

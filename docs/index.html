@@ -40,37 +40,46 @@ td:nth-child(3){min-width:200px;max-width:32ch;overflow:hidden;text-overflow:ell
 #summary{font-weight:650}
 #reset{padding:8px 14px}
 small{color:#486661}
-details{margin:18px 0;max-width:720px}
-summary{cursor:pointer;color:#006854;font-weight:650}
-li{margin:8px 0}
+#steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:0;list-style:none;counter-reset:step;margin:24px 0}
+#steps li{counter-increment:step;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;color:#456161;font-size:15px}
+#steps li::before{content:counter(step);grid-row:span 2;border-radius:50%;background:#d4ebe3;color:#165747;width:30px;height:30px;text-align:center;line-height:30px;font-weight:700}
+#steps strong{color:#153535;font-size:16px}
+#notice{background:#fff6df;border-left:4px solid #bc8122;border-radius:5px;padding:14px 18px;margin:20px 0;color:#543b13;font-size:15px}
+#notice p{color:inherit;margin:5px 0 0}
+@media(max-width:740px){
+  #steps{grid-template-columns:1fr;gap:14px}
+  main{margin:22px auto}
+  h1{margin-top:24px}
+  #drop{padding:20px 12px;margin-top:18px}
+}
 #status:empty{display:none}
 </style>
 <main>
 <header><span>Business bank statements</span><span>Singapore</span></header>
 <h1>Statement to spreadsheet</h1>
-<p>Supports ANEXT, DBS, OCBC and UOB.</p>
-<p>Your PDF stays in your browser.</p>
-<details>
-<summary>How to convert your statement</summary>
-<ol>
-<li>Choose a PDF or drop it in the box below.</li>
-<li>Check the transactions and closing balance against your statement. If you only need one currency, select it under <strong>Currency</strong>.</li>
-<li>When the balance check passes, choose <strong>Download Excel</strong> for a workbook or <strong>Download CSV</strong> for an import file.</li>
+<p>Supports ANEXT, DBS, OCBC and UOB. Your PDF stays in your browser.</p>
+<ol id="steps" aria-label="How to convert your statement">
+<li><strong>Choose a PDF</strong><span>Drop your bank statement below or select it from your device.</span></li>
+<li><strong>Check the preview</strong><span>Compare the first 10 rows and closing balance with your PDF.</span></li>
+<li><strong>Download Excel or CSV</strong><span>Download all rows or select one currency. Each selected currency must pass its balance check.</span></li>
 </ol>
-<p>If a check fails, compare the preview with the original PDF. You can still download a currency that passed by selecting it separately.</p>
-</details>
 <label id="drop">
 <svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="#006854" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M7 28v9h30v-9M22 29V6M12 16 22 6 32 16"/></svg>
 <strong>Drop a statement PDF here</strong>
-<span class="button">Choose PDF</span><input id="file" type="file" accept=".pdf,application/pdf">
+<span class="button">Choose PDF</span><input id="file" type="file" aria-describedby="notice" accept=".pdf,application/pdf">
 </label>
+<aside id="notice" aria-label="Accuracy and liability disclaimer">
+<strong>Check your results before using them.</strong>
+The parser can miss or misread transactions even when the balance check passes. You are responsible for checking the full export against your original statement.
+<p>This tool is provided without warranty. To the extent permitted by law, the creator and contributors are not liable for losses arising from use of the tool or reliance on its output.</p>
+</aside>
 <p id="status" role="status"></p>
 <section id="results" hidden>
 <header><span id="summary"></span><button id="reset">Reset</button></header>
 <div id="checks"></div>
 <div class="tools">
 <label>Currency <select id="currency"></select></label>
-<button id="excel">Download Excel (.xlsx)</button><button id="csv">Download CSV</button>
+<button id="excel" aria-describedby="notice">Download Excel (.xlsx)</button><button id="csv" aria-describedby="notice">Download CSV</button>
 </div>
 <div id="filenames">
 </div>
