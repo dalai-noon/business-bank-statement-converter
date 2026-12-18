@@ -1,6 +1,10 @@
 import { parseOne, parseMany } from '../parse.js';
 import { validateStatementBalance } from '../balanceCheck.js';
-import { parseDate, toNumber } from '../utils/normalize.js';
+import { parseDate, toNumber, headingNormalizer, compactHeading } from '../utils/normalize.js';
+
+const normalizeHeadings = headingNormalizer([
+  'Account Transaction Details', 'Date Description Withdrawals Deposits Balance', 'SGD SGD SGD'
+]);
 
 const heading = /^Date Description Withdrawals Deposits Balance$/i;
 const details = /^Account Transaction Details$/i;
@@ -21,8 +25,10 @@ export const ParserUob = {
   BANK_NAME: 'UOB',
 
   detect(text) {
-    return /\b(?:UOB|United Overseas Bank)\b/i.test(text) &&
-      /Statement of Account/i.test(text) && /Account Transaction Details/i.test(text);
+    const compact = compactHeading(text);
+    return (compact.includes('unitedoverseasbank') || /\bU\s*O\s*B\b/i.test(text)) &&
+      compact.includes('accounttransactiondetails') &&
+      (compact.includes('statementofaccount') || compact.includes('datedescriptionwithdrawalsdepositsbalance'));
   },
 
   // One SGD account per statement. Ignore the overview and the notices section.
@@ -31,6 +37,7 @@ export const ParserUob = {
   },
 
   parse(text) {
+    text = normalizeHeadings(text);
     const lines = text.split(/\r?\n/).map(line => line.trim().replace(/\s+/g, ' ')).filter(Boolean);
     const period = lines.join(' ').match(/\bPeriod\s*:?\s*(\d{1,2} [a-z]{3} \d{4}) to (\d{1,2} [a-z]{3} \d{4})/i);
     const start = period && parseDate(period[1]);

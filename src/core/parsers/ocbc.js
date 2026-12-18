@@ -1,6 +1,11 @@
 import { parseOne, parseMany } from '../parse.js';
 import { validateStatementBalance } from '../balanceCheck.js';
-import { parseDate, toNumber } from '../utils/normalize.js';
+import { parseDate, toNumber, headingNormalizer, compactHeading } from '../utils/normalize.js';
+
+const normalizeHeadings = headingNormalizer([
+  'Business Growth Account', 'Account No', 'Date Date Description Cheque Withdrawal Deposit Balance',
+  'Balance B/F', 'Balance C/F', 'Total Withdrawals/Deposits'
+]);
 
 const period = /^Business Growth Account (\d{1,2} [a-z]{3} \d{4}) to (\d{1,2} [a-z]{3} \d{4})$/i;
 const account = /^Account No\.? *:? *(\d{12})$/i;
@@ -21,8 +26,9 @@ export const ParserOcbc = {
   BANK_NAME: 'OCBC',
 
   detect(text) {
-    return /\bOCBC\s+Bank\b/i.test(text) && /Statement of Account/i.test(text) &&
-      /Business Growth Account/i.test(text);
+    const compact = compactHeading(text);
+    return compact.includes('ocbcbank') && compact.includes('businessgrowthaccount') &&
+      (compact.includes('statementofaccount') || compact.includes('datedatedescriptionchequewithdrawaldepositbalance'));
   },
 
   // The supported Business Growth layout is an SGD account. Currency codes
@@ -32,6 +38,7 @@ export const ParserOcbc = {
   },
 
   parse(text) {
+    text = normalizeHeadings(text);
     const transactions = [];
     let start, end, accountNumber, pagePeriod, pageAccount;
     let openingBalance = null, closingBalance = null, statementTotals = null;

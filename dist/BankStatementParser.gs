@@ -200,6 +200,19 @@ var BankStatementParser = (() => {
     }
     return [a, b].map((n) => (n >>> 0).toString(16).padStart(8, "0")).join("");
   }
+  function headingNormalizer(labels) {
+    const patterns = labels.map((label) => {
+      const letters = label.replace(/ /g, "").split("").join("[ \\t\\u00a0\\u200b]*");
+      return [new RegExp("^[ \\t]*" + letters + "(?=\\s|\\d|[.:]|$)", "gim"), label];
+    });
+    return (text) => {
+      for (const [pattern, label] of patterns) text = text.replace(pattern, label);
+      return text;
+    };
+  }
+  function compactHeading(text) {
+    return text.replace(/[\s\u200b\u00ad\ufeff]+/g, "").toLowerCase();
+  }
 
   // src/core/parse.js
   function parseMany(parser, text, { includeZeroBalances = false } = {}) {
@@ -771,6 +784,11 @@ var BankStatementParser = (() => {
   var dbs_default = ParserDbs;
 
   // src/core/parsers/uob.js
+  var normalizeHeadings = headingNormalizer([
+    "Account Transaction Details",
+    "Date Description Withdrawals Deposits Balance",
+    "SGD SGD SGD"
+  ]);
   var heading = /^Date Description Withdrawals Deposits Balance$/i;
   var details = /^Account Transaction Details$/i;
   var amount = String.raw`((?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})`;
@@ -787,13 +805,15 @@ var BankStatementParser = (() => {
   var ParserUob = {
     BANK_NAME: "UOB",
     detect(text) {
-      return /\b(?:UOB|United Overseas Bank)\b/i.test(text) && /Statement of Account/i.test(text) && /Account Transaction Details/i.test(text);
+      const compact = compactHeading(text);
+      return (compact.includes("unitedoverseasbank") || /\bU\s*O\s*B\b/i.test(text)) && compact.includes("accounttransactiondetails") && (compact.includes("statementofaccount") || compact.includes("datedescriptionwithdrawalsdepositsbalance"));
     },
     // One SGD account per statement. Ignore the overview and the notices section.
     splitCurrencySections(text) {
       return [{ currency: "SGD", text }];
     },
     parse(text) {
+      text = normalizeHeadings(text);
       const lines = text.split(/\r?\n/).map((line) => line.trim().replace(/\s+/g, " ")).filter(Boolean);
       const period2 = lines.join(" ").match(/\bPeriod\s*:?\s*(\d{1,2} [a-z]{3} \d{4}) to (\d{1,2} [a-z]{3} \d{4})/i);
       const start = period2 && parseDate(period2[1]);
@@ -890,6 +910,14 @@ var BankStatementParser = (() => {
   var uob_default = ParserUob;
 
   // src/core/parsers/ocbc.js
+  var normalizeHeadings2 = headingNormalizer([
+    "Business Growth Account",
+    "Account No",
+    "Date Date Description Cheque Withdrawal Deposit Balance",
+    "Balance B/F",
+    "Balance C/F",
+    "Total Withdrawals/Deposits"
+  ]);
   var period = /^Business Growth Account (\d{1,2} [a-z]{3} \d{4}) to (\d{1,2} [a-z]{3} \d{4})$/i;
   var account = /^Account No\.? *:? *(\d{12})$/i;
   var heading2 = /^Date Date Description Cheque Withdrawal Deposit Balance$/i;
@@ -906,7 +934,8 @@ var BankStatementParser = (() => {
   var ParserOcbc = {
     BANK_NAME: "OCBC",
     detect(text) {
-      return /\bOCBC\s+Bank\b/i.test(text) && /Statement of Account/i.test(text) && /Business Growth Account/i.test(text);
+      const compact = compactHeading(text);
+      return compact.includes("ocbcbank") && compact.includes("businessgrowthaccount") && (compact.includes("statementofaccount") || compact.includes("datedatedescriptionchequewithdrawaldepositbalance"));
     },
     // The supported Business Growth layout is an SGD account. Currency codes
     // in payment references or the abbreviation guide are not table headings.
@@ -914,6 +943,7 @@ var BankStatementParser = (() => {
       return [{ currency: "SGD", text }];
     },
     parse(text) {
+      text = normalizeHeadings2(text);
       const transactions = [];
       let start, end, accountNumber, pagePeriod, pageAccount;
       let openingBalance = null, closingBalance = null, statementTotals = null;

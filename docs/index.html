@@ -45,7 +45,6 @@ small{color:#486661}
 <label id="drop">
 <svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="#006854" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M7 28v9h30v-9M22 29V6M12 16 22 6 32 16"/></svg>
 <strong>Drop a statement PDF here</strong>
-<small>One PDF with selectable text. Scans need OCR first.</small>
 <span class="button">Choose PDF</span><input id="file" type="file" accept=".pdf,application/pdf">
 </label>
 <p id="status" role="status">Internet access loads the PDF and Excel tools. No upload is required.</p>
@@ -59,7 +58,7 @@ small{color:#486661}
 <p><small>Downloads include all columns for the selected currencies. Check the rows against the PDF before importing. Blank balances were unavailable on individual rows.</small></p>
 </section>
 </main>
-<script src="browser-bundle.js"></script>
+<script src="browser-bundle.js?v=06bbcfb6be6a3aac"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script>
 const api = BankStatementParser;
@@ -99,9 +98,15 @@ async function read(file) {
     try {
       statements = api.parseStatements(text);
     } catch (error) {
-      statusLine.textContent = /Unsupported|Multiple bank parsers/.test(error.message)
-        ? 'Unsupported statement layout. Choose a statement from the supported accounts above.'
-        : 'The statement could not be verified. Check that the PDF includes all pages for one account.';
+      const messages = {
+        'Unsupported statement layout.': 'Unsupported layout. Could not identify the bank from the PDF headings. Try the original PDF downloaded from your bank.',
+        'Multiple bank parsers match this statement.': 'The PDF matches more than one bank. Choose a statement for a single account.',
+        'Unsupported UOB currency or column layout.': 'UOB detected. The withdrawal, deposit and balance columns must all be in SGD.',
+        'Multiple UOB accounts require separate parsing.': 'This UOB statement includes multiple accounts. Choose one account per PDF.'
+      };
+      statusLine.textContent = messages[error.message] ||
+        (/OCBC/.test(error.message) ? 'OCBC detected. Check that all pages of the Business Growth statement are present.'
+          : 'The statement could not be verified. Check that the PDF includes all pages for one account.');
       return;
     }
     if (!statements.length) {

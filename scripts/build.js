@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
-import { copyFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { copyFile, readFile, writeFile } from 'node:fs/promises';
 
 for (const [extractor, outfile] of [['apps-script', 'dist/BankStatementParser.gs'],
                                     ['pdfjs', 'dist/browser-bundle.js']]) {
@@ -14,3 +15,10 @@ for (const [extractor, outfile] of [['apps-script', 'dist/BankStatementParser.gs
 }
 // Pages can publish only docs/. Keep a matching classic script for file:// too.
 await copyFile('dist/browser-bundle.js', 'docs/browser-bundle.js');
+
+// Keep Pages HTML and the matching parser together across browser caches.
+const bundle = await readFile('docs/browser-bundle.js');
+const version = createHash('sha256').update(bundle).digest('hex').slice(0, 16);
+const html = await readFile('docs/index.html', 'utf8');
+await writeFile('docs/index.html', html.replace(/src="browser-bundle\.js(?:\?v=[a-f0-9]+)?"/,
+  'src="browser-bundle.js?v=' + version + '"'));

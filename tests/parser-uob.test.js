@@ -70,3 +70,12 @@ test('UOB is built into ESM, browser and Apps Script with identical CSV output',
     assert.equal(api.toCSV(result), csv);
   }
 });
+
+test('UOB recognizes compact PDF headings and spaced currency letters', () => {
+  const compact = sample.replace('Statement of Account', 'StatementofAccount')
+    .replace('Account Transaction Details', 'AccountTransactionDetails')
+    .replace('Date Description Withdrawals Deposits Balance', 'DateDescriptionWithdrawalsDepositsBalance')
+    .replace('SGD SGD SGD', 'S G D S G D S G D');
+  assert.deepEqual(parseStatements(compact), parseStatements(sample));
+  assert.throws(() => parseStatements(compact.replace('S G D S G D S G D', 'SGD USD SGD')), /currency/);
+});

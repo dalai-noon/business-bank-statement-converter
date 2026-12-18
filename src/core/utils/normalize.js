@@ -60,3 +60,20 @@ export function transactionId(statement, row, index) {
   }
   return [a, b].map(n => (n >>> 0).toString(16).padStart(8, '0')).join('');
 }
+
+// A PDF can store a heading as one glyph per item, with no word separators.
+// Repair only the known table labels. Never compact amounts or descriptions.
+export function headingNormalizer(labels) {
+  const patterns = labels.map(label => {
+    const letters = label.replace(/ /g, '').split('').join('[ \\t\\u00a0\\u200b]*');
+    return [new RegExp('^[ \\t]*' + letters + '(?=\\s|\\d|[.:]|$)', 'gim'), label];
+  });
+  return text => {
+    for (const [pattern, label] of patterns) text = text.replace(pattern, label);
+    return text;
+  };
+}
+
+export function compactHeading(text) {
+  return text.replace(/[\s\u200b\u00ad\ufeff]+/g, '').toLowerCase();
+}

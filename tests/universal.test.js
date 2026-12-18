@@ -104,6 +104,8 @@ test('fixed-width sanitizer preserves money, dates and parsing, bypass is exact'
 
 test('PDF fragments sort by baseline and join adjacent glyphs', () => {
   const item = (str,x,y) => ({str,transform:[1,0,0,1,x,y],width:10,height:10});
+  assert.equal(pageText([item('OCBC',0,30),item(' ',10,30),item('Bank',11,30)]), 'OCBC Bank');
+  assert.equal(pageText([item('Account',0,30),item(' Details',10,30)]), 'Account Details');
   assert.equal(pageText([item('1.00',80,10),item('SG',0,30),item('D',10,31),item('Fee',1,11)]),
     'SGD\nFee 1.00');
 });

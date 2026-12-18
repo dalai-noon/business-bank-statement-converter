@@ -1,9 +1,20 @@
 // PDF.js emits positioned fragments, sometimes in column order.
 export function pageText(items) {
-  const fragments = items.filter(item => item.str?.trim()).map(item => ({
-    x: item.transform[4], y: item.transform[5], width: item.width || 0,
-    height: item.height || 10, text: item.str.trim(), space: /\s$/.test(item.str)
-  })).sort((a, b) => b.y - a.y);
+  const fragments = [];
+  let separated = false;
+  for (const item of items) {
+    if (!item.str?.trim()) {
+      if (item.str) separated = true;
+      continue;
+    }
+    fragments.push({
+      x: item.transform[4], y: item.transform[5], width: item.width || 0,
+      height: item.height || 10, text: item.str.trim(), space: /\s$/.test(item.str),
+      leadingSpace: separated || /^\s/.test(item.str)
+    });
+    separated = false;
+  }
+  fragments.sort((a, b) => b.y - a.y);
   const rows = [];
   let row;
   for (const part of fragments) {
@@ -17,7 +28,7 @@ export function pageText(items) {
     parts.sort((a, b) => a.x - b.x);
     let line = '', previous;
     for (const part of parts) {
-      if (previous && (previous.space || !previous.width ||
+      if (previous && (previous.space || part.leadingSpace || !previous.width ||
           part.x - previous.x - previous.width > part.height * 0.12)) line += ' ';
       line += part.text;
       previous = part;

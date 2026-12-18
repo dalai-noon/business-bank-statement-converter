@@ -80,3 +80,11 @@ test('OCBC auto-detection and exports agree across ESM and both bundles', () => 
     assert.throws(() => api.parseStatement('Unknown bank'), /Unsupported/);
   }
 });
+
+test('OCBC recognizes irregular bank, title and table spacing across pages', () => {
+  const compact = sample.replaceAll('OCBC Bank', 'O C B C Bank')
+    .replaceAll('Statement of Account', 'Statement\nof Account')
+    .replaceAll('Business Growth Account', 'BusinessGrowthAccount')
+    .replaceAll('Date Date Description Cheque Withdrawal Deposit Balance', 'DateDateDescriptionChequeWithdrawalDepositBalance');
+  assert.deepEqual(parseStatements(compact), parseStatements(sample));
+});
