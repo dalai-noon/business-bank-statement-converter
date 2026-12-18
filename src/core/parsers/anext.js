@@ -1,5 +1,9 @@
+import { parseOne, parseMany } from '../parse.js';
+import { validateStatementBalance } from '../balanceCheck.js';
+import { parseDate, toNumber, primarySection } from '../utils/normalize.js';
+
 /**
- * ParserAnext.gs
+ * anext.js
  * -----------------------------------------------------------------------
  * Deterministic parser for ANEXT Bank Business "Account Statement" PDFs,
  * written against how GOOGLE DRIVE OCR actually renders the current (2026)
@@ -24,9 +28,6 @@
  *   - Dates: "DD Mon YYYY" (legacy "DD-MON-YYYY" also parsed).
  *   - Debit = money out, Credit = money in; unused column prints "-".
  *   - "Balance Brought Forward" = opening; each currency has a "Total" row.
- *   - Multiple currency sections (SGD, USD, CNH, EUR); only SGD is parsed
- *     here -- add more currency codes to _isolateSGD/_NOISE if you need
- *     another section.
  *   - PAYER/PAYEE is embedded as "... From/to <name> (Account Ending ####)".
  *
  * NOTE ON PAGE-HEADER NOISE: multi-page statements repeat the account
@@ -37,27 +38,30 @@
  * -----------------------------------------------------------------------
  */
 
-const ParserAnext = {
+export const ParserAnext = {
 
   BANK_NAME: 'ANEXT',
 
-  _DATE: '\\d{1,2}\\s+[A-Za-z]{3,9}\\s+\\d{4}', // "01 May 2026"
+  _DATE: '\\d{1,2}[\\s-]+[A-Za-z]{3,9}[\\s-]+\\d{4}', // "01 May 2026"
   _AMOUNT: /^(-|[\d,]+\.\d{2})$/,
 
   detect: function (text) {
-    return /ANEXT/i.test(text) && /Account Statement/i.test(text);
+    return /ANEXT/i.test(text) && /Account Statement/i.test(text) && /Balance Brought Forward|Account Summary|Daily\s+Balance|Opening Balance/i.test(text);
   },
 
   parse: function (text) {
+    return this.parseSection(primarySection(text), text);
+  },
+
+  parseSection: function (section, text = section) {
     const accountNumber = this._extractAccountNumber(text);
     const period = this._extractStatementPeriod(text);
-    const sgd = this._isolateSGD(text);
 
     // NEW layout (2026+) has an "Account Summary" block and a "Daily Balance"
     // column with amounts split one-per-line; the OLDER layout has a per-row
     // Balance column. Route to the matching extractor.
-    const isNew = /Account Summary/i.test(text) || /Daily\s+Balance/i.test(text);
-    const res = isNew ? this._extractNewFormat(sgd) : this._extractTransactions(sgd);
+    const isNew = /Account Summary|Daily\s+Balance|Total Debit|Total Credit/i.test(section);
+    const res = isNew ? this._extractNewFormat(section) : this._extractTransactions(section);
 
     // Closing balance: new layout takes it from the Account Summary; old
     // layout uses the last transaction's running balance.
@@ -68,6 +72,9 @@ const ParserAnext = {
         if (res.transactions[i].balance !== null) { closingBalance = res.transactions[i].balance; break; }
       }
     }
+
+    const carried = section.match(/(?:Balance Carried Forward|Closing Balance)\s+([\d,]+\.\d{2})/i);
+    if (carried) closingBalance = toNumber(carried[1]);
 
     // Opening fallback (old layout): if "Balance Brought Forward" wasn't
     // captured, derive it from the first transaction's running balance. The
@@ -89,7 +96,7 @@ const ParserAnext = {
       transactions: res.transactions,
       statementTotals: res.statementTotals || null
     };
-    // Tally check (see BalanceCheck.gs): does opening + sum(transactions)
+    // Tally check (see balanceCheck.js): does opening + sum(transactions)
     // equal closing, and does each row's own printed balance agree with the
     // running total? A false result almost always means a row was
     // mis-parsed or dropped -- check this before trusting the output.
@@ -108,22 +115,22 @@ const ParserAnext = {
    *     amount lines that contain a "-" (a lone number line = daily balance).
    * Validation later reconciles opening + Σ(credit-debit) against closing.
    */
-  _extractNewFormat: function (sgdText) {
+  _extractNewFormat: function (sectionText) {
     const self = this;
     const AMT = /^(-|[\d,]+\.\d{2})$/;
     const dateHead = new RegExp('^(' + this._DATE + ')\\s+(.*)$');
 
     let openingBalance = null, closingBalance = null;
     const statementTotals = { debit: null, credit: null, interest: null };
-    const om = sgdText.match(/Opening Balance\s+([\d,]+\.\d{2})/i);
+    const om = sectionText.match(/Opening Balance\s+([\d,]+\.\d{2})/i);
     if (om) openingBalance = this._toNumber(om[1]);
-    const cm = sgdText.match(/Closing Balance\s+([\d,]+\.\d{2})/i);
+    const cm = sectionText.match(/Closing Balance\s+([\d,]+\.\d{2})/i);
     if (cm) closingBalance = this._toNumber(cm[1]);
-    const dm = sgdText.match(/Total Debit\s+([\d,]+\.\d{2})/i);
+    const dm = sectionText.match(/Total Debit\s+([\d,]+\.\d{2})/i);
     if (dm) statementTotals.debit = this._toNumber(dm[1]);
-    const crm = sgdText.match(/Total Credit\s+([\d,]+\.\d{2})/i);
+    const crm = sectionText.match(/Total Credit\s+([\d,]+\.\d{2})/i);
     if (crm) statementTotals.credit = this._toNumber(crm[1]);
-    const im = sgdText.match(/of which Interest Earned\s+([\d,]+\.\d{2})/i);
+    const im = sectionText.match(/of which Interest Earned\s+([\d,]+\.\d{2})/i);
     if (im) statementTotals.interest = this._toNumber(im[1]);
 
     const drop = [
@@ -132,7 +139,7 @@ const ParserAnext = {
       /^Date\s+Description/i, /ANEXT Business Account/i, /^Account No/i,
       /^Period\b/i, /Issue Date/i
     ];
-    const lines = sgdText.split('\n').map(function (l) { return l.trim(); })
+    const lines = sectionText.split('\n').map(function (l) { return l.trim(); })
       .filter(function (l) { return l.length > 0; })
       .filter(function (l) {
         for (let k = 0; k < self._NOISE.length; k++) { if (self._NOISE[k].test(l)) return false; }
@@ -206,31 +213,8 @@ const ParserAnext = {
     return { start: this._parseAnextDate(m[1]), end: this._parseAnextDate(m[2]) };
   },
 
-  _parseAnextDate: function (str) {
-    const months = { JAN: 0, FEB: 1, MAR: 2, APR: 3, MAY: 4, JUN: 5, JUL: 6, AUG: 7, SEP: 8, OCT: 9, NOV: 10, DEC: 11 };
-    const m = String(str).match(/^(\d{1,2})[\s-]([A-Za-z]{3,9})[\s-](\d{4})$/);
-    if (!m) return null;
-    const month = months[m[2].substring(0, 3).toUpperCase()];
-    if (month === undefined) return null;
-    return new Date(parseInt(m[3], 10), month, parseInt(m[1], 10));
-  },
+  _parseAnextDate: parseDate,
 
-  /**
-   * Returns just the SGD currency section: from the first standalone "SGD"
-   * line up to the next currency section (USD/CNH/EUR/...). Only SGD is
-   * parsed by _extractTransactions/_extractNewFormat above; if you need
-   * another currency, extend the terminator list here.
-   */
-  _isolateSGD: function (text) {
-    const lines = text.split('\n').map(function (l) { return l.trim(); });
-    let start = -1, end = lines.length;
-    for (let i = 0; i < lines.length; i++) {
-      if (start === -1 && /^SGD$/i.test(lines[i])) { start = i; continue; }
-      if (start !== -1 && /^(USD|CNH|EUR|GBP|AUD|JPY|HKD|CNY|RMB)$/i.test(lines[i])) { end = i; break; }
-    }
-    if (start === -1) return text; // no SGD marker -- fall back to all text
-    return lines.slice(start, end).join('\n');
-  },
 
   // Header/footer/page-furniture lines to drop before parsing. These carry
   // no transaction data and would otherwise inject junk into descriptions.
@@ -247,10 +231,10 @@ const ParserAnext = {
     /^Important Notes/i, /^Please examine/i, /^For more information/i, /^©/, /^Bringing about/i
   ],
 
-  _extractTransactions: function (sgdText) {
+  _extractTransactions: function (sectionText) {
     const self = this;
 
-    const lines = sgdText.split('\n').map(function (l) { return l.trim(); })
+    const lines = sectionText.split('\n').map(function (l) { return l.trim(); })
       .filter(function (l) { return l.length > 0; })
       .filter(function (l) {
         for (let k = 0; k < self._NOISE.length; k++) { if (self._NOISE[k].test(l)) return false; }
@@ -271,6 +255,7 @@ const ParserAnext = {
     // Strip the NEW "Account Summary" block + all balance markers so their
     // figures (opening / closing / total debit / total credit / interest) can
     // never leak into the transaction amount stream.
+    s = s.replace(/Balance Carried Forward\s+[\d,]+\.\d{2}/gi, ' ');
     s = s.replace(/Account Summary/gi, ' ');
     s = s.replace(/of which Interest Earned\s+[\d,]+\.\d{2}/gi, ' ');
     s = s.replace(/Opening Balance\s+[\d,]+\.\d{2}/gi, ' ');
@@ -332,13 +317,7 @@ const ParserAnext = {
     return m[1].replace(/\s+/g, ' ').trim();
   },
 
-  _toNumber: function (str) {
-    if (str === null || str === undefined) return null;
-    const c = String(str).replace(/,/g, '').trim();
-    if (c === '' || c === '-') return null;
-    const n = parseFloat(c);
-    return isNaN(n) ? null : n;
-  },
+  _toNumber: toNumber,
 
   /**
    * Optional lightweight categorization hint, based purely on wording that
@@ -361,3 +340,8 @@ const ParserAnext = {
     return '';
   }
 };
+
+export default ParserAnext;
+
+export const parseStatement = text => parseOne(ParserAnext, text);
+export const parseStatements = (text, options) => parseMany(ParserAnext, text, options);

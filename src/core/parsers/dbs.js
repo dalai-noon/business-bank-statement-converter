@@ -1,5 +1,9 @@
+import { parseOne, parseMany } from '../parse.js';
+import { validateStatementBalance } from '../balanceCheck.js';
+import { parseDate, toNumber, primarySection } from '../utils/normalize.js';
+
 /**
- * ParserDbs.gs
+ * dbs.js
  * -----------------------------------------------------------------------
  * Deterministic parser for DBS Business "Account Statement" PDFs, written
  * against how Google Drive OCR renders the current layout.
@@ -24,7 +28,7 @@
  * transaction contributes exactly one running balance and one description, in
  * order, so the two are zipped by index.
  *
- * Only the SGD section is parsed. PAYER/PAYEE + TYPE are left mostly to
+ * PAYER/PAYEE + TYPE are left mostly to
  * guessType and to your own downstream logic, since what a given account is
  * used FOR (loan repayments, operating expenses, intra-company transfers...)
  * is specific to each business, not to DBS's statement format.
@@ -36,7 +40,7 @@
  * -----------------------------------------------------------------------
  */
 
-const ParserDbs = {
+export const ParserDbs = {
 
   BANK_NAME: 'DBS',
 
@@ -44,19 +48,25 @@ const ParserDbs = {
   _AMOUNT: /^[\d,]+\.\d{2}$/,
 
   detect: function (text) {
-    return /DBS\s*Bank/i.test(text) && /Account Statement/i.test(text);
+    return /DBS\s*Bank/i.test(text) && /Account Statement/i.test(text) && /Balance Brought Forward|Withdrawal\s+Deposit\s+Balance/i.test(text);
   },
 
   parse: function (text) {
+    return this.parseSection(primarySection(text), text);
+  },
+
+  parseSection: function (section, text = section) {
     const accountNumber = this._extractAccountNumber(text);
     const period = this._extractStatementPeriod(text);
-    const sgd = this._isolateSGD(text);
-    const res = this._extractTransactions(sgd);
+    const res = this._extractTransactions(section);
 
     let closingBalance = null;
     for (let i = res.transactions.length - 1; i >= 0; i--) {
       if (res.transactions[i].balance !== null) { closingBalance = res.transactions[i].balance; break; }
     }
+
+    const carried = section.match(/(?:Balance Carried Forward|Closing Balance)\s+([\d,]+\.\d{2})/i);
+    if (carried) closingBalance = toNumber(carried[1]);
 
     // Opening balance fallback (if "Balance Brought Forward" wasn't captured):
     // derive from the first transaction's running balance.
@@ -78,9 +88,10 @@ const ParserDbs = {
     };
     // Add only independently printed totals, never totals synthesized from
     // parsed transactions. Older extracts without this summary stay supported.
-    const totals = this._extractStatementTotals(sgd, text);
+    const table = section.split(/Balance Carried Forward/i)[0];
+    const totals = this._extractStatementTotals(table, text);
     if (totals !== null) statement.statementTotals = totals;
-    // Tally check (see BalanceCheck.gs): does opening + sum(transactions)
+    // Tally check (see balanceCheck.js): does opening + sum(transactions)
     // equal closing, and does each row's own printed balance agree with the
     // running total? A false result almost always means a row was
     // mis-parsed or dropped -- check this before trusting the output.
@@ -102,28 +113,8 @@ const ParserDbs = {
     return { start: this._parseDate(m[1]), end: this._parseDate(m[2]) };
   },
 
-  _parseDate: function (str) {
-    const months = { JAN: 0, FEB: 1, MAR: 2, APR: 3, MAY: 4, JUN: 5, JUL: 6, AUG: 7, SEP: 8, OCT: 9, NOV: 10, DEC: 11 };
-    const m = String(str).match(/^(\d{1,2})-([A-Za-z]{3})-(\d{2,4})$/);
-    if (!m) return null;
-    const month = months[m[2].toUpperCase()];
-    if (month === undefined) return null;
-    let year = parseInt(m[3], 10);
-    if (year < 100) year += 2000;
-    return new Date(year, month, parseInt(m[1], 10));
-  },
+  _parseDate: parseDate,
 
-  _isolateSGD: function (text) {
-    const lines = text.split('\n').map(function (l) { return l.trim(); });
-    let start = -1, end = lines.length;
-    for (let i = 0; i < lines.length; i++) {
-      if (start === -1 && /Currency\s*:?\s*SGD/i.test(lines[i])) { start = i; continue; }
-      if (start !== -1 && /Currency\s*:?\s*(USD|CNH|EUR|GBP|AUD|JPY|HKD|CNY|RMB)/i.test(lines[i])) { end = i; break; }
-      if (start !== -1 && /Balance Carried Forward/i.test(lines[i])) { end = i + 1; break; }
-    }
-    if (start === -1) return text;
-    return lines.slice(start, end).join('\n');
-  },
 
   // Footer / message / header furniture to drop entirely. Add your own
   // company name/address here if it repeats as page-header noise in your
@@ -181,7 +172,7 @@ const ParserDbs = {
     // Without the column heading the order cannot be proven. Keep supporting
     // older text-only extracts rather than guessing which total is the debit.
     // DBS may print the common table heading before "Currency: SGD".
-    // Read column order from the original text, but amounts only from SGD.
+    // Read column order from the original text, but amounts only from this section.
     if (!/\bWithdrawal\s+Deposit\b/i.test((columnContext || text).replace(/\s+/g, ' '))) return null;
     const rows = text.split('\n').map(function (line) { return line.trim(); })
       .filter(function (line) { return /^Total(?:\s+\d|\s*$)/i.test(line); });
@@ -194,13 +185,13 @@ const ParserDbs = {
       : { debit: null, credit: null };
   },
 
-  _extractTransactions: function (sgdText) {
-    sgdText = this._cleanTransactionSection(sgdText);
+  _extractTransactions: function (sectionText) {
+    sectionText = this._cleanTransactionSection(sectionText);
     const self = this;
     const dateRe = new RegExp('^(' + this._DATE + ')\\s+(.*)$');
     const twoDateRe = new RegExp('^(' + this._DATE + ')\\s+(' + this._DATE + ')\\s+(.*)$');
 
-    const lines = sgdText.split('\n').map(function (l) { return self._stripInline(l.trim()); })
+    const lines = sectionText.split('\n').map(function (l) { return self._stripInline(l.trim()); })
       .filter(function (l) { return l.length > 0; })
       .filter(function (l) {
         for (let k = 0; k < self._NOISE.length; k++) { if (self._NOISE[k].test(l)) return false; }
@@ -302,13 +293,7 @@ const ParserDbs = {
     return m ? m[1].replace(/\s+/g, ' ').trim() : '';
   },
 
-  _toNumber: function (str) {
-    if (str === null || str === undefined) return null;
-    const c = String(str).replace(/,/g, '').trim();
-    if (c === '' || c === '-') return null;
-    const n = parseFloat(c);
-    return isNaN(n) ? null : n;
-  },
+  _toNumber: toNumber,
 
   /**
    * Optional lightweight categorization hint, based purely on wording that
@@ -335,3 +320,8 @@ const ParserDbs = {
     return '';
   }
 };
+
+export default ParserDbs;
+
+export const parseStatement = text => parseOne(ParserDbs, text);
+export const parseStatements = (text, options) => parseMany(ParserDbs, text, options);

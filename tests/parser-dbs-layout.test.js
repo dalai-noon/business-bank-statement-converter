@@ -1,14 +1,6 @@
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
-const vm = require('vm');
-
-// Entirely invented text, names, account numbers, references and amounts.
-const context = vm.createContext({});
-for (const file of ['BalanceCheck.gs', 'ParserDbs.gs']) {
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', file), 'utf8'), context);
-}
-const parser = vm.runInContext('ParserDbs', context);
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import parser from 'business-bank-statement-parser/dbs';
 const parse = text => parser.parse(text);
 const text = `DBS Bank Account Statement
 Account No: 0000000000
@@ -35,9 +27,6 @@ Balance Carried Forward 235.85
 Messages For You
 SAMPLE UNRELATED FOOTER PTE LTD
 06-Jan-30 NOT A TRANSACTION 9.99`;
-
-let checks = 0;
-function test(name, fn) { fn(); checks++; console.log('PASS ' + name); }
 
 test('page boundaries discard arbitrary holder/address/footer text, not transaction names', () => {
   const result = parse(text);
@@ -126,5 +115,3 @@ test('parse does not assign categories; optional hints leave business purpose to
   assert.equal(parser.guessType({ incoming: null, outgoing: 5, description: 'MONTHLY ACCOUNT FEE' }), 'BANK CHARGES');
   assert.equal(parser.guessType({ incoming: 0.01, outgoing: null, description: 'INTEREST EARNED' }), 'BANK INTEREST');
 });
-
-console.log(checks + ' DBS layout and caller-categorization checks passed');

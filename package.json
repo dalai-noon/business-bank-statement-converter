@@ -1,7 +1,32 @@
 {
   "name": "business-bank-statement-parser",
-  "private": true,
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "src/core/*.js",
+    "src/core/utils",
+    "src/core/parsers/anext.js",
+    "src/core/parsers/dbs.js",
+    "src/core/parsers/uob.js",
+    "src/core/parsers/ocbc.js",
+    "src/exporters",
+    "src/extractors",
+    "dist"
+  ],
+  "exports": {
+    ".": "./src/core/index.js",
+    "./anext": "./src/core/parsers/anext.js",
+    "./dbs": "./src/core/parsers/dbs.js",
+    "./ocbc": "./src/core/parsers/ocbc.js",
+    "./uob": "./src/core/parsers/uob.js",
+    "./pdfjs": "./src/extractors/pdfjs.js"
+  },
   "scripts": {
-    "test": "node tests/parser-anext.test.js && node tests/parser-dbs.test.js && node tests/parser-dbs-layout.test.js && node tests/parser-compatibility.test.js"
+    "test": "node --test tests/*.test.js",
+    "build": "node scripts/build.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

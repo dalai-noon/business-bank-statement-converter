@@ -1,40 +1,11 @@
 /**
- * BalanceCheck.gs
- * -----------------------------------------------------------------------
- * Pure-arithmetic tally checks shared by every parser. Required (not
- * optional, unlike Extract.gs) -- ParserAnext.gs, ParserDbs.gs, and
- * ParserGeneric.gs all call validateStatementBalance() at the end of
- * parse() and attach the result as statement.balanceCheck.
- *
- * validateStatementBalance() checks the statement's OWN reported numbers
- * add up -- nothing about ledgers, categorization, or any downstream
- * system. It answers exactly one question: "does opening + sum(
- * transactions) equal closing, and does each row's own printed running
- * balance (where the bank prints one) agree with the running total?" A
- * `false` result almost always means a row was mis-parsed or dropped, not
- * that the bank's own statement is wrong.
- *
- * checkStatementContinuity() answers a DIFFERENT question -- one this
- * parser has no way to check on its own, because it only ever sees one
- * statement at a time: "does THIS statement pick up where the LAST one
- * left off?" That requires remembering last month's closing balance
- * somewhere between runs, which is inherently your call (a spreadsheet
- * cell, a database row, Script Properties, a JSON file -- whatever you're
- * already using to persist state), so this function takes that
- * previously-known balance as a plain argument rather than assuming any
- * particular storage. Not called automatically by parse() -- you call it
- * yourself once you've fetched (or don't have) a previous balance.
- * -----------------------------------------------------------------------
- */
-
-/**
  * @param {Object} statement - the object returned by a parser's parse()
  *   (must have openingBalance, closingBalance, transactions).
- * @param {number} [tolerance=0.01]
+ * @param {number} [tolerance=0.005]
  * @return {{passed: boolean, reason: string, expectedClosing: ?number,
  *           calculatedClosing: ?number, variance: ?number}}
  */
-function validateStatementBalance(statement, tolerance) {
+export function validateStatementBalance(statement, tolerance) {
   // Currency values are expected to agree to the cent. A half-cent threshold
   // avoids allowing a full one-cent variance through the control.
   const tol = (tolerance === undefined) ? 0.005 : tolerance;
@@ -137,11 +108,11 @@ function validateStatementBalance(statement, tolerance) {
  *   recorded from the last statement you imported for this account, or
  *   null/undefined if you don't have one yet (first import, or you simply
  *   don't track this).
- * @param {number} [tolerance=0.01]
+ * @param {number} [tolerance=0.005]
  * @return {{ok: boolean, reason: string, thisOpening: ?number,
  *           previousClosing: ?number, gap: ?number}}
  */
-function checkStatementContinuity(statement, previousClosingBalance, tolerance) {
+export function checkStatementContinuity(statement, previousClosingBalance, tolerance) {
   const tol = (tolerance === undefined) ? 0.005 : tolerance;
   const thisOpening = statement.openingBalance;
 
@@ -181,8 +152,8 @@ function checkStatementContinuity(statement, previousClosingBalance, tolerance) 
  * Fail-closed import gate. Call this immediately before writing rows.
  * @throws {Error} when the statement or month-to-month continuity fails.
  */
-function assertStatementReadyForImport(statement, previousClosingBalance, tolerance) {
-  const balance = statement.balanceCheck || validateStatementBalance(statement, tolerance);
+export function assertStatementReadyForImport(statement, previousClosingBalance, tolerance) {
+  const balance = validateStatementBalance(statement, tolerance);
   if (!balance.passed) throw new Error('Statement validation failed: ' + balance.reason);
   const continuity = checkStatementContinuity(statement, previousClosingBalance, tolerance);
   if (!continuity.ok) throw new Error('Statement continuity failed: ' + continuity.reason);

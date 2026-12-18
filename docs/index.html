@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statement to spreadsheet</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f5;color:#153535;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1060px,92%);margin:5vh auto}
+header,.tools,#checks{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;font-weight:650;color:#27645d}
+h1{font-size:clamp(32px,5vw,56px);line-height:1.1;letter-spacing:-.05em;margin:1em 0 .3em}
+p{color:#456161}
+#drop{background:white;border:2px dashed #81aca3;border-radius:18px;display:grid;justify-items:center;gap:10px;padding:40px 12px;margin-top:30px;text-align:center;cursor:pointer}
+#drop.active,#drop:focus-within,#drop:hover{background:#e5f5ee;border-color:#006854}
+#drop strong{font-size:22px}
+#file{position:absolute;width:1px;height:1px;opacity:0}
+button,.button,select{background:#006854;color:white;border:0;border-radius:9px;padding:12px 18px;font:600 15px system-ui;cursor:pointer}
+button:hover,.button:hover{background:#00483b}
+select{background:white;color:inherit;border:1px solid #cadcd6}
+button:disabled{opacity:.45;cursor:default}
+#checks span{background:#d5f1df;color:#14523b;border-radius:10px;padding:10px 14px}
+#checks .fail{background:#ffe8d9;color:#823519}
+.tools{margin:24px 0 14px}
+.tools label{margin-right:auto}
+.scroll{overflow:auto;max-height:55vh;border-radius:12px;background:white}
+table{border-spacing:0;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{padding:12px;text-align:right;white-space:nowrap;border-bottom:1px solid #e6efec}
+th{position:sticky;top:0;background:#204846;color:white}
+td:nth-child(-n+3),th:nth-child(-n+3){text-align:left}
+td:nth-child(3){white-space:normal;min-width:220px}
+small{color:#486661}
+</style>
+<main>
+<header><span>Business bank statements</span><span>Singapore</span></header>
+<h1>Statement to spreadsheet</h1>
+<p>For ANEXT and DBS business accounts, OCBC Business Growth (SGD) and UOB business accounts (SGD).</p>
+<p>100% local in your browser &mdash; your bank statement never leaves your device</p>
+<label id="drop">
+<svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="#006854" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M7 28v9h30v-9M22 29V6M12 16 22 6 32 16"/></svg>
+<strong>Drop a statement PDF here</strong>
+<small>One PDF with selectable text. Scans need OCR first.</small>
+<span class="button">Choose PDF</span><input id="file" type="file" accept=".pdf,application/pdf">
+</label>
+<p id="status" role="status">Internet access loads the PDF and Excel tools. No upload is required.</p>
+<section id="results" hidden>
+<div id="checks"></div>
+<div class="tools">
+<label>Currency <select id="currency"></select></label>
+<button id="csv">Download CSV</button><button id="excel">Download Excel (.xlsx)</button>
+</div>
+<div class="scroll"><table><thead><tr><th>Date<th>Currency<th>Description<th>Outgoing<th>Incoming<th>Balance</tr></thead><tbody></tbody></table></div>
+<p><small>Downloads include all columns for the selected currencies. Check the rows against the PDF before importing. Blank balances were unavailable on individual rows.</small></p>
+</section>
+</main>
+<script src="browser-bundle.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script>
+const api = BankStatementParser;
+const $ = id => document.getElementById(id);
+const drop = $('drop'), filter = $('currency'), statusLine = $('status');
+let statements = [], request = 0;
+const selected = () => statements.filter(s => !filter.value || s.currency === filter.value);
+function preview() {
+  const data = selected();
+  const rows = api.toRows(data, {includeHeaders:false,
+    columns:['date','currency','description','outgoing','incoming','balance']});
+  const body = document.querySelector('tbody');
+  body.replaceChildren();
+  for (const row of rows) {
+    const tr = body.insertRow();
+    for (const cell of row) tr.insertCell().textContent = typeof cell === 'number' ? cell.toFixed(2) : cell;
+  }
+  const failed = data.some(s => !s.balanceCheck.passed);
+  statusLine.textContent = rows.length + ' transactions. ' + (failed ? 'A balance check failed. Select a currency that passed to download its rows.' : 'Review the preview before downloading.');
+  $('csv').disabled = failed || !rows.length;
+  $('excel').disabled = failed || !rows.length || !window.XLSX;
+  if (!window.XLSX) statusLine.textContent += ' Excel tool unavailable. Reconnect and reload for Excel.';
+}
+async function read(file) {
+  const current = ++request;
+  $('results').hidden = true;
+  document.querySelector('tbody').replaceChildren();
+  $('checks').replaceChildren();
+  statements = [];
+  statusLine.textContent = 'Reading your PDF locally...';
+  try {
+    const pdf = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
+    pdf.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+    const text = await api.extractPdfText(await file.arrayBuffer(), pdf);
+    if (current !== request) return;
+    if (!text.trim()) throw new Error('scan');
+    try {
+      statements = api.parseStatements(text);
+    } catch (error) {
+      statusLine.textContent = /Unsupported|Multiple bank parsers/.test(error.message)
+        ? 'Unsupported statement layout. Choose a statement from the supported accounts above.'
+        : 'The statement could not be verified. Check that the PDF includes all pages for one account.';
+      return;
+    }
+    if (!statements.length) {
+      statusLine.textContent = 'No active currencies. All sections have zero balances and no transactions.';
+      return;
+    }
+    filter.replaceChildren(new Option('All currencies',''));
+    $('checks').replaceChildren();
+    for (const s of statements) {
+      filter.add(new Option(s.currency,s.currency));
+      const badge = document.createElement('span');
+      const check = s.balanceCheck;
+      badge.className = check.passed ? '' : 'fail';
+      badge.textContent = s.bank + ' ' + s.currency + ' | Balance Check ' +
+        (check.passed ? 'Passed' : 'Failed - ' + (s.parseWarning || check.reason)) +
+        (s.closingBalance == null ? '' : ' | Closing ' + s.closingBalance.toFixed(2));
+      $('checks').append(badge);
+    }
+    preview();
+    $('results').hidden = false;
+  } catch (error) {
+    if (current === request) statusLine.textContent = error.message === 'scan'
+      ? 'No selectable text found. Use a text PDF or run OCR first.'
+      : 'Could not read this file. Check your internet connection and choose an unlocked statement PDF.';
+  }
+}
+filter.onchange = preview;
+$('file').onchange = event => {
+  const file = event.target.files[0];
+  if (file) read(file);
+  event.target.value = '';
+};
+document.ondragover = event => { event.preventDefault(); drop.classList.add('active'); };
+document.ondragleave = () => drop.classList.remove('active');
+document.ondrop = event => {
+  event.preventDefault();
+  drop.classList.remove('active');
+  if (event.dataTransfer.files.length === 1) read(event.dataTransfer.files[0]);
+  else statusLine.textContent = 'Please drop one PDF at a time.';
+};
+$('csv').onclick = () => {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([api.toCSV(selected(), {escapeFormulas:true})], {type:'text/csv;charset=utf-8'}));
+  link.download = 'transactions.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+};
+$('excel').onclick = () => {
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(api.toRows(selected())), 'Transactions');
+  XLSX.writeFile(book, 'transactions.xlsx');
+};
+</script>
+</html>
