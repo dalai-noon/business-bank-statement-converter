@@ -1,7 +1,7 @@
 import { dayKey } from '../core/utils/normalize.js';
 
-const defaults = ['txId', 'bank', 'accountNumber', 'date', 'currency', 'description',
-  'payerPayee', 'outgoing', 'incoming', 'balance', 'type'];
+const defaults = ['bank', 'accountNumber', 'date', 'currency', 'description',
+  'outgoing', 'incoming', 'balance'];
 
 export function toRows(input, { columns = defaults, currencies, includeHeaders = true } = {}) {
   const rows = includeHeaders ? [columns.slice()] : [];

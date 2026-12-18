@@ -71,7 +71,7 @@ li{margin:8px 0}
 <p><small>Downloads include all columns for the selected currencies. Check the rows against the PDF before importing. Blank balances were unavailable on individual rows.</small></p>
 </section>
 </main>
-<script src="browser-bundle.js?v=06bbcfb6be6a3aac"></script>
+<script src="browser-bundle.js?v=b88adc21ed9e1c16"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script>
 const api = BankStatementParser;
@@ -117,6 +117,18 @@ async function read(file) {
         'Unsupported UOB currency or column layout.': 'UOB detected. The withdrawal, deposit and balance columns must all be in SGD.',
         'Multiple UOB accounts require separate parsing.': 'This UOB statement includes multiple accounts. Choose one account per PDF.'
       };
+      if (error.message === 'Unsupported statement layout.') {
+        const compact = text.replace(/\s/g, '').toLowerCase();
+        if (compact.includes('ocbc') || compact.includes('businessgrowthaccount')) {
+          const labels = ['Business Growth Account', 'Date Date Description Cheque Withdrawal Deposit Balance',
+            'Balance B/F', 'Balance C/F', 'Total Withdrawals/Deposits'];
+          const missing = labels.filter(label => !compact.includes(label.replace(/ /g, '').toLowerCase()));
+          statusLine.textContent = missing.length
+            ? 'Unsupported OCBC layout. Could not read these headings: ' + missing.join(', ') + '.'
+            : 'Unsupported OCBC layout. Could not verify the account header.';
+          return;
+        }
+      }
       statusLine.textContent = messages[error.message] ||
         (/OCBC/.test(error.message) ? 'OCBC detected. Check that all pages of the Business Growth statement are present.'
           : 'The statement could not be verified. Check that the PDF includes all pages for one account.');

@@ -88,3 +88,14 @@ test('OCBC recognizes irregular bank, title and table spacing across pages', () 
     .replaceAll('Date Date Description Cheque Withdrawal Deposit Balance', 'DateDateDescriptionChequeWithdrawalDepositBalance');
   assert.deepEqual(parseStatements(compact), parseStatements(sample));
 });
+
+test('OCBC can identify a complete Business Growth table without a text logo', () => {
+  const unbranded = sample.replaceAll('OCBC Bank\nStatement of Account\n', '');
+  assert.deepEqual(parseStatements(unbranded), parseStatements(sample));
+  const wrapped = unbranded.replaceAll('Business Growth Account ', 'Business Growth Account\n')
+    .replaceAll('Cheque Withdrawal', 'Cheque\nWithdrawal');
+  assert.deepEqual(parseStatements(wrapped), parseStatements(sample));
+  for (const missing of ['Business Growth Account', 'Balance B/F', 'Total Withdrawals/Deposits']) {
+    assert.throws(() => parseStatements(unbranded.replaceAll(missing, '')), /Unsupported/);
+  }
+});

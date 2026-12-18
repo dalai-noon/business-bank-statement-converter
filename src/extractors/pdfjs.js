@@ -1,3 +1,18 @@
+// UOB leaves an unused gross total blank. Only restore that cell when
+// the printed SGD column edges prove which side is blank and the closing
+// balance is present. The parser still verifies both totals and every row.
+function uobTotal(parts, edges) {
+  if (!edges || parts.length !== 3 || !/^Total$/i.test(parts[0].text)) return null;
+  const [, movement, closing] = parts;
+  const aligned = (part, edge) => part.width > 0 &&
+    Math.abs(part.x + part.width - edge) <= part.height / 2;
+  if (!aligned(closing, edges[2])) return null;
+  const debit = aligned(movement, edges[0]);
+  const credit = aligned(movement, edges[1]);
+  if (debit === credit) return null;
+  return ['Total', debit ? movement.text : '0.00', credit ? movement.text : '0.00', closing.text].join(' ');
+}
+
 // PDF.js emits positioned fragments, sometimes in column order.
 export function pageText(items) {
   const fragments = [];
@@ -24,6 +39,7 @@ export function pageText(items) {
     }
     row.push(part);
   }
+  let uobHeading = false, edges = null;
   return rows.map(parts => {
     parts.sort((a, b) => a.x - b.x);
     let line = '', previous;
@@ -33,7 +49,13 @@ export function pageText(items) {
       line += part.text;
       previous = part;
     }
-    return line;
+    if (uobHeading && parts.length === 3 && parts.every(p => /^SGD$/i.test(p.text))) {
+      edges = parts.map(p => p.x + p.width);
+    }
+    uobHeading = /^Date Description Withdrawals Deposits Balance$/i.test(line);
+    const total = uobTotal(parts, edges);
+    if (/^Total\b|End of Transaction/i.test(line)) edges = null;
+    return total ?? line;
   }).join('\n');
 }
 

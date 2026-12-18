@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { pageText } from 'business-bank-statement-parser/pdfjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -78,4 +79,23 @@ test('UOB recognizes compact PDF headings and spaced currency letters', () => {
     .replace('SGD SGD SGD', 'S G D S G D S G D');
   assert.deepEqual(parseStatements(compact), parseStatements(sample));
   assert.throws(() => parseStatements(compact.replace('S G D S G D S G D', 'SGD USD SGD')), /currency/);
+});
+
+test('UOB accepts a blank gross total only with proof of column position', () => {
+  const cell = (str, right, y) => ({ str, transform:[1,0,0,1,right-20,y], width:20, height:10 });
+  const table = (movement, closing) => pageText([
+    cell('Date Description Withdrawals Deposits Balance', 30, 60),
+    ...[100, 200, 300].map(x => cell('SGD', x, 45)),
+    cell('Total', 30, 30), cell('2.00', movement, 30), cell('7.00', closing, 30)
+  ]);
+  const text = sample.slice(0, sample.indexOf('Date Description'));
+  const input = (movement, closing) => text + table(movement, closing).replace('\nTotal',
+    '\n15 Dec Balance B/F 5.00\n16 Dec DEMO CREDIT 2.00 7.00\nTotal');
+  const [ok] = parseStatements(input(200, 300));
+  assertStatementReadyForImport(ok);
+  assert.deepEqual(ok.statementTotals, {debit:0, credit:2});
+  for (const [x,y] of [[100,300],[100,200],[180,300],[200,290]]) {
+    assert.equal(parseStatements(input(x,y))[0].balanceCheck.passed, false);
+  }
+  assert.equal(parseStatements(input(200,300).replace('Total 0.00', 'Total'))[0].balanceCheck.passed, false);
 });

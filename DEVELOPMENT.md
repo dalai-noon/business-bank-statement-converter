@@ -45,9 +45,11 @@ them as YYYY-MM-DD.
 - For monthly imports, pass last month's closing balance as the second argument
   to `assertStatementReadyForImport`. Use the same account and currency.
 - `toRows` and `toCSV` accept the same column and currency options. The default
-  columns are `txId`, `bank`, `accountNumber`, `date`, `currency`, `description`,
-  `payerPayee`, `outgoing`, `incoming`, `balance` and `type`. Missing values
-  are blank. Reordering same-day transactions can change their IDs.
+  columns are `bank`, `accountNumber`, `date`, `currency`, `description`,
+  `outgoing`, `incoming` and `balance`. Missing values are blank.
+  If you used the previous export order, pass
+  `columns: ['txId', 'bank', 'accountNumber', 'date', 'currency', 'description', 'payerPayee', 'outgoing', 'incoming', 'balance', 'type']`.
+  Reordering same-day transactions can change their IDs.
 
 ## Google Apps Script
 

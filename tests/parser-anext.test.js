@@ -47,3 +47,29 @@ ANEXT.com.sg
   assert.equal(checkStatementContinuity({openingBalance: 100}, 99.99).ok, false);
   assert.throws(() => assertStatementReadyForImport(parse(wrongAmount), 100), /validation failed/i);
 });
+
+test('ANEXT strips repeated period headers without losing a transaction or payee', () => {
+  const header = 'DEMO HOLDER PTE. LTD. Period: 01 Jan 2030 to 31 Jan 2030';
+  for (const modern of [true, false]) {
+    const statement = [
+      'ANEXT Bank Account Statement', header, 'SGD',
+      ...(modern ? ['Account Summary', 'Opening Balance 5.00', 'Closing Balance 7.00',
+        'Total Debit 0.00', 'Total Credit 2.00', 'of which Interest Earned 0.00']
+        : ['01 Jan 2030 Balance Brought Forward 5.00']),
+      '02 Jan 2030 Incoming FAST From SAMPLE PTE. LTD. - 1.00' + (modern ? '' : ' 6.00'),
+      header,
+      '03 Jan 2030 Incoming FAST From ANOTHER PTE. LTD. - 1.00' + (modern ? '' : ' 7.00'),
+      header.replace(' Period:', '\nPeriod:'),
+      header
+    ].join('\n');
+    const parsed = parser.parse(statement);
+    assert.equal(parsed.balanceCheck.passed, true);
+    assert.equal(parsed.transactions.length, 2);
+    assert.equal(parsed.transactions[1].description, 'Incoming FAST From ANOTHER PTE. LTD.');
+    assert.doesNotMatch(JSON.stringify(parsed.transactions), /HOLDER|Period:/i);
+    const inline = statement.replace('\n' + header + '\n03 Jan', ' ' + header + '\n03 Jan');
+    assert.deepEqual(parser.parse(inline).transactions, parsed.transactions);
+    const split = statement.replaceAll(' Period:', '\nPeriod:');
+    assert.deepEqual(parser.parse(split).transactions, parsed.transactions);
+  }
+});

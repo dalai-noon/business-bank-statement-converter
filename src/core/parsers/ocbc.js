@@ -27,8 +27,14 @@ export const ParserOcbc = {
 
   detect(text) {
     const compact = compactHeading(text);
-    return compact.includes('ocbcbank') && compact.includes('businessgrowthaccount') &&
-      (compact.includes('statementofaccount') || compact.includes('datedatedescriptionchequewithdrawaldepositbalance'));
+    const table = compact.includes('datedatedescriptionchequewithdrawaldepositbalance');
+    if (!compact.includes('businessgrowthaccount')) return false;
+    if (compact.includes('ocbcbank') && (compact.includes('statementofaccount') || table)) return true;
+    // The logo may be an image. Require the full Business Growth table,
+    // account format and printed summary before routing without a wordmark.
+    return table && /accountno[.:]*\d{12}/.test(compact) &&
+      compact.includes('balanceb/f') && compact.includes('balancec/f') &&
+      compact.includes('totalwithdrawals/deposits');
   },
 
   // The supported Business Growth layout is an SGD account. Currency codes
@@ -38,7 +44,9 @@ export const ParserOcbc = {
   },
 
   parse(text) {
-    text = normalizeHeadings(text);
+    text = normalizeHeadings(text)
+      .replace(/^Business Growth Account[ \t]*\r?\n[ \t]*(?=\d{1,2} [a-z]{3} \d{4} to )/gim, 'Business Growth Account ')
+      .replace(/^Date Date Description Cheque\s+Withdrawal Deposit Balance\s*$/gim, 'Date Date Description Cheque Withdrawal Deposit Balance');
     const transactions = [];
     let start, end, accountNumber, pagePeriod, pageAccount;
     let openingBalance = null, closingBalance = null, statementTotals = null;

@@ -76,7 +76,10 @@ test('exports preserve order, dates, nulls, quotes and embedded line breaks', ()
   const data = parseStatements(multi);
   assert.deepEqual(toRows(data, {columns:['date','currency','outgoing','incoming'], currencies:['USD']}),
     [['date','currency','outgoing','incoming'],['2030-01-02','USD','',4]]);
-  assert.equal(toRows(data)[0].length, 11);
+  const fields = ['bank', 'accountNumber', 'date', 'currency', 'description', 'outgoing', 'incoming', 'balance'];
+  assert.deepEqual(toRows(data)[0], fields);
+  assert.equal(toCSV(data).split('\r\n')[0], fields.join(','));
+  assert.equal(toRows(data, {columns:['txId']})[1][0], data[0].transactions[0].txId);
   data[0].transactions[0].description = 'a,"b"\nc';
   assert.equal(toCSV(data,{columns:['currency','description']}), 'currency,description\r\nUSD,"a,""b""\nc"\r\nSGD,FAST PAYMENT');
   assert.equal(toCSV(data[1],{columns:['incoming'],includeHeaders:false}), '4');

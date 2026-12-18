@@ -241,6 +241,33 @@ var BankStatementParser = (() => {
   }
 
   // src/core/parsers/anext.js
+  var periodHeader = /\b(?:Statement\s+)?Period\s*[:\uFF1A]?\s*\d{1,2}[\s-]+[a-z]{3,9}[\s-]+\d{4}\s+to\s+\d{1,2}[\s-]+[a-z]{3,9}[\s-]+\d{4}\s*$/i;
+  function withoutPeriodHeaders(section, fullText) {
+    var _a, _b;
+    const lines = section.split(/\r?\n/);
+    const result = [];
+    const pages = fullText.split(/\r?\n/);
+    const first = pages.findIndex((line) => periodHeader.test(line));
+    if (first < 0) return section;
+    const prefix = pages[first].replace(periodHeader, "").trim();
+    const preceding = (_a = pages[first - 1]) == null ? void 0 : _a.trim();
+    const holder = prefix || (/\b(?:pte\.?\s*ltd\.?|limited|llp)$/i.test(preceding) ? preceding : "");
+    for (const line of lines) {
+      if (!periodHeader.test(line)) {
+        result.push(line);
+        continue;
+      }
+      if (/^\s*\d{1,2}[\s-]+[a-z]{3,9}[\s-]+\d{4}/i.test(line)) {
+        const body = line.replace(periodHeader, "").trimEnd();
+        result.push(holder && body.endsWith(" " + holder) ? body.slice(0, -holder.length).trimEnd() : line);
+        continue;
+      }
+      if (holder && !line.replace(periodHeader, "").trim() && ((_b = result[result.length - 1]) == null ? void 0 : _b.trim()) === holder) {
+        result.pop();
+      }
+    }
+    return result.join("\n");
+  }
   var ParserAnext = {
     BANK_NAME: "ANEXT",
     _DATE: "\\d{1,2}[\\s-]+[A-Za-z]{3,9}[\\s-]+\\d{4}",
@@ -255,6 +282,7 @@ var BankStatementParser = (() => {
     parseSection: function(section, text = section) {
       const accountNumber = this._extractAccountNumber(text);
       const period2 = this._extractStatementPeriod(text);
+      section = withoutPeriodHeaders(section, text);
       const isNew = /Account Summary|Daily\s+Balance|Total Debit|Total Credit/i.test(section);
       const res = isNew ? this._extractNewFormat(section) : this._extractTransactions(section);
       let closingBalance = res.closingBalance !== void 0 && res.closingBalance !== null ? res.closingBalance : null;
@@ -405,10 +433,6 @@ var BankStatementParser = (() => {
     _parseAnextDate: parseDate,
     // Header/footer/page-furniture lines to drop before parsing. These carry
     // no transaction data and would otherwise inject junk into descriptions.
-    // Add your own account holder name/address here if OCR repeats it as a
-    // running page header in your statements (it's not included by default
-    // since it's specific to whoever the statement belongs to, not to the
-    // bank's format).
     _NOISE: [
       /^Account Statement/i,
       /^Account\s*No/i,
@@ -935,7 +959,10 @@ var BankStatementParser = (() => {
     BANK_NAME: "OCBC",
     detect(text) {
       const compact = compactHeading(text);
-      return compact.includes("ocbcbank") && compact.includes("businessgrowthaccount") && (compact.includes("statementofaccount") || compact.includes("datedatedescriptionchequewithdrawaldepositbalance"));
+      const table = compact.includes("datedatedescriptionchequewithdrawaldepositbalance");
+      if (!compact.includes("businessgrowthaccount")) return false;
+      if (compact.includes("ocbcbank") && (compact.includes("statementofaccount") || table)) return true;
+      return table && /accountno[.:]*\d{12}/.test(compact) && compact.includes("balanceb/f") && compact.includes("balancec/f") && compact.includes("totalwithdrawals/deposits");
     },
     // The supported Business Growth layout is an SGD account. Currency codes
     // in payment references or the abbreviation guide are not table headings.
@@ -943,7 +970,7 @@ var BankStatementParser = (() => {
       return [{ currency: "SGD", text }];
     },
     parse(text) {
-      text = normalizeHeadings2(text);
+      text = normalizeHeadings2(text).replace(/^Business Growth Account[ \t]*\r?\n[ \t]*(?=\d{1,2} [a-z]{3} \d{4} to )/gim, "Business Growth Account ").replace(/^Date Date Description Cheque\s+Withdrawal Deposit Balance\s*$/gim, "Date Date Description Cheque Withdrawal Deposit Balance");
       const transactions = [];
       let start, end, accountNumber, pagePeriod, pageAccount;
       let openingBalance = null, closingBalance = null, statementTotals = null;
@@ -1125,17 +1152,14 @@ var BankStatementParser = (() => {
 
   // src/exporters/rows.js
   var defaults = [
-    "txId",
     "bank",
     "accountNumber",
     "date",
     "currency",
     "description",
-    "payerPayee",
     "outgoing",
     "incoming",
-    "balance",
-    "type"
+    "balance"
   ];
   function toRows(input, { columns = defaults, currencies, includeHeaders = true } = {}) {
     const rows = includeHeaders ? [columns.slice()] : [];

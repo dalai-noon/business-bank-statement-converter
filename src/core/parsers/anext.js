@@ -30,13 +30,39 @@ import { parseDate, toNumber, primarySection } from '../utils/normalize.js';
  *   - "Balance Brought Forward" = opening; each currency has a "Total" row.
  *   - PAYER/PAYEE is embedded as "... From/to <name> (Account Ending ####)".
  *
- * NOTE ON PAGE-HEADER NOISE: multi-page statements repeat the account
- * holder's own name/address as running header text on every OCR "page"
- * block. That text is account-holder-specific, so it isn't hardcoded here
- * -- if you see your own company name/address leaking into transaction
- * descriptions, add it to the _NOISE list below (see the comment there).
- * -----------------------------------------------------------------------
  */
+
+// A page header can put the holder and period on one visual line. Strip
+// the complete header before collecting descriptions or legacy date tokens.
+const periodHeader = /\b(?:Statement\s+)?Period\s*[:\uFF1A]?\s*\d{1,2}[\s-]+[a-z]{3,9}[\s-]+\d{4}\s+to\s+\d{1,2}[\s-]+[a-z]{3,9}[\s-]+\d{4}\s*$/i;
+
+function withoutPeriodHeaders(section, fullText) {
+  const lines = section.split(/\r?\n/);
+  const result = [];
+  const pages = fullText.split(/\r?\n/);
+  const first = pages.findIndex(line => periodHeader.test(line));
+  if (first < 0) return section;
+  const prefix = pages[first].replace(periodHeader, '').trim();
+  const preceding = pages[first - 1]?.trim();
+  const holder = prefix || (/\b(?:pte\.?\s*ltd\.?|limited|llp)$/i.test(preceding) ? preceding : '');
+  for (const line of lines) {
+    if (!periodHeader.test(line)) {
+      result.push(line);
+      continue;
+    }
+    if (/^\s*\d{1,2}[\s-]+[a-z]{3,9}[\s-]+\d{4}/i.test(line)) {
+      // Some PDF readers join the last row and the next page header.
+      const body = line.replace(periodHeader, '').trimEnd();
+      result.push(holder && body.endsWith(' ' + holder) ? body.slice(0, -holder.length).trimEnd() : line);
+      continue;
+    }
+    // A wrapped holder must match the known header. Keep unrelated payees.
+    if (holder && !line.replace(periodHeader, '').trim() && result[result.length - 1]?.trim() === holder) {
+      result.pop();
+    }
+  }
+  return result.join('\n');
+}
 
 export const ParserAnext = {
 
@@ -56,6 +82,7 @@ export const ParserAnext = {
   parseSection: function (section, text = section) {
     const accountNumber = this._extractAccountNumber(text);
     const period = this._extractStatementPeriod(text);
+    section = withoutPeriodHeaders(section, text);
 
     // NEW layout (2026+) has an "Account Summary" block and a "Daily Balance"
     // column with amounts split one-per-line; the OLDER layout has a per-row
@@ -218,10 +245,6 @@ export const ParserAnext = {
 
   // Header/footer/page-furniture lines to drop before parsing. These carry
   // no transaction data and would otherwise inject junk into descriptions.
-  // Add your own account holder name/address here if OCR repeats it as a
-  // running page header in your statements (it's not included by default
-  // since it's specific to whoever the statement belongs to, not to the
-  // bank's format).
   _NOISE: [
     /^Account Statement/i, /^Account\s*No/i,
     /^(Statement\s+)?Period/i, /Issue Date/i,
