@@ -1,6 +1,6 @@
 # Singapore business bank statement parser
 
-[**Convert a bank statement to Excel or CSV**](https://thedanieltan.github.io/business-bank-statement-parser/)
+[**Convert a bank statement to Excel or CSV**](https://thedanieltan.github.io/business-bank-statement-parser/) &nbsp; &middot; &nbsp; [Sponsor on GitHub](https://github.com/sponsors/thedanieltan)
 
 Turn a monthly PDF into spreadsheet rows without retyping transactions.
 Your statement stays in your browser. No installation or sign-in is needed.
