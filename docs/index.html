@@ -1,13 +1,103 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.sheetjs.com https://cdn.jsdelivr.net; style-src 'unsafe-inline'; frame-src 'self'; worker-src blob:; connect-src 'none'; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Statement to spreadsheet</title>
+<title>Singapore Business Bank Statement to Excel &amp; CSV Converter (DBS, OCBC, UOB, ANEXT)</title>
+<meta name="description" content="Free, private browser tool to convert Singapore business bank statement PDFs from DBS, OCBC, UOB, and ANEXT into Excel (.xlsx) or CSV. 100% local processing.">
+<link rel="canonical" href="https://dalai-noon.github.io/business-bank-statement-parser/">
+<meta property="og:title" content="Singapore Business Bank Statement to Excel &amp; CSV Converter (DBS, OCBC, UOB, ANEXT)">
+<meta property="og:description" content="Free, private browser tool to convert Singapore business bank statement PDFs from DBS, OCBC, UOB, and ANEXT into Excel (.xlsx) or CSV. 100% local processing.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://dalai-noon.github.io/business-bank-statement-parser/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Singapore Business Bank Statement to Excel &amp; CSV Converter (DBS, OCBC, UOB, ANEXT)">
+<meta name="twitter:description" content="Free, private browser tool to convert Singapore business bank statement PDFs from DBS, OCBC, UOB, and ANEXT into Excel (.xlsx) or CSV. 100% local processing.">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": [
+        "SoftwareApplication",
+        "SoftwareSourceCode"
+      ],
+      "name": "Singapore Business Bank Statement Parser",
+      "applicationCategory": "FinanceApplication",
+      "operatingSystem": "Any (Web Browser)",
+      "url": "https://dalai-noon.github.io/business-bank-statement-parser/",
+      "codeRepository": "https://github.com/dalai-noon/business-bank-statement-parser",
+      "license": "https://opensource.org/license/mit",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "SGD"
+      },
+      "featureList": [
+        "Convert DBS, OCBC, UOB and ANEXT Singapore business bank statement PDFs to Excel (.xlsx) and CSV locally in the browser",
+        "Multi-currency support for recognised DBS and ANEXT sections",
+        "Automatic opening and closing balance checks per currency"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "How do I convert a DBS, OCBC, UOB, or ANEXT business bank statement PDF to Excel or CSV?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Read and accept the terms for each PDF, then choose or drop the file. Compare the preview with the statement, select currencies that passed the balance check and download Excel (.xlsx) or CSV."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Are my bank statements uploaded to a server?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Your browser reads the PDF and creates the download locally. It loads software libraries from the web, but your statement stays on your device."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Which Singapore business bank statements are supported?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "The converter reads supported business statement PDFs from DBS, OCBC, UOB and ANEXT Bank. Use a PDF with selectable text. Image-only scans cannot be read directly."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does the converter support multi-currency bank statements?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes, for DBS and ANEXT PDFs with recognised currency sections. Excel creates one sheet per selected currency. CSV combines them in one file. The supported OCBC and UOB layouts are SGD only."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does the balance check work?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "For each currency, the converter adds deposits to the opening balance, subtracts withdrawals and compares the result with the printed closing balance. A passing check can still miss errors. Verify every exported row against the PDF."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
 <style>
 html,body{margin:0;height:100%}
 body{display:flex;flex-direction:column;background:#f3f6f5}
-iframe{border:0;width:100%;flex:1;min-height:0}
+iframe{border:0;width:100%;flex:0 0 calc(100% - 52px - env(safe-area-inset-bottom,0px))}
+#guide{width:min(860px,92%);margin:0 auto 3rem;color:#153535;font:16px/1.55 system-ui,sans-serif}
+#guide h2{line-height:1.25;margin:1.5em 0 .6em}
+#guide li{margin:.5em 0}
+#guide details{border-top:1px solid #cadcd6}
+#guide summary{cursor:pointer;color:#17594f;font-weight:650;padding:1em 0}
+#guide p{margin:0 0 1em}
 </style>
 <style id="links-style">
 #links{display:flex;align-items:center;justify-content:center;gap:clamp(14px,4vw,36px);flex-wrap:wrap;background:white;border-top:1px solid #d6e4df;padding:6px 8px calc(6px + env(safe-area-inset-bottom));font:600 14px system-ui,sans-serif}
@@ -15,6 +105,7 @@ iframe{border:0;width:100%;flex:1;min-height:0}
 #links a:hover,#links a:focus-visible{text-decoration:underline;text-underline-offset:4px}
 #links svg{color:#b3376f}
 </style>
+</head>
 <body>
 <template id="converter">
 <style>
@@ -79,7 +170,7 @@ The parser can miss or misread transactions even when the balance check passes. 
 <p>This tool is provided without warranty. To the extent permitted by law, the creator and contributors are not liable for losses arising from use of the tool or reliance on its output.</p>
 <p><strong>Indemnity.</strong> By using this parser, you agree to indemnify and hold harmless the creator and contributors against third-party claims, damages, liabilities and reasonable legal expenses arising from your misuse of the parser, unauthorised processing of information or failure to verify its output.</p>
 </aside>
-<label id="agreement"><input id="consent" type="checkbox" required autocomplete="off" aria-describedby="notice"><span>I have read and agree to the Disclaimer and Terms of Use, including the indemnity clause.</span></label>
+<label id="agreement"><input id="consent" type="checkbox" required aria-describedby="notice"><span>I have read and agree to the Disclaimer and Terms of Use, including the indemnity clause.</span></label>
 
 <label id="drop" aria-disabled="true">
 <svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="#006854" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M7 28v9h30v-9M22 29V6M12 16 22 6 32 16"/></svg>
@@ -88,13 +179,13 @@ The parser can miss or misread transactions even when the balance check passes. 
 </label>
 <p id="status" role="status"></p>
 <section id="results" hidden>
-<header><span id="summary"></span><button id="reset">Reset</button></header>
+<header><span id="summary"></span><button type="button" id="reset">Reset</button></header>
 <div id="checks"></div>
 <div class="tools">
 <label>Currency <select id="currency"></select></label>
-<button id="excel" aria-describedby="notice">Download Excel (.xlsx)</button><button id="csv" aria-describedby="notice">Download CSV</button>
+<button type="button" id="excel" aria-describedby="notice">Download Excel (.xlsx)</button><button type="button" id="csv" aria-describedby="notice">Download CSV</button>
 </div>
-<div class="scroll"><table><thead><tr><th>Date<th>Currency<th>Description<th>Withdrawal<th>Deposit<th>Balance</tr></thead><tbody></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Date</th><th>Currency</th><th>Description</th><th>Withdrawal</th><th>Deposit</th><th>Balance</th></tr></thead><tbody></tbody></table></div>
 </section>
 </main>
 <script src="browser-bundle.js?v=af1f8e9407ce2332"></script>
@@ -279,10 +370,44 @@ if (location.protocol === 'file:') {
 }
 </script>
 <nav id="links" aria-label="Project links">
-<a href="https://github.com/thedanieltan/business-bank-statement-parser" target="_blank" rel="noopener noreferrer">View on GitHub <span aria-hidden="true">&#8599;</span></a>
+<a href="https://github.com/dalai-noon/business-bank-statement-parser" target="_blank" rel="noopener noreferrer">View on GitHub <span aria-hidden="true">&#8599;</span></a>
 <a href="https://github.com/sponsors/thedanieltan" target="_blank" rel="noopener noreferrer">
 <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21 3.8 12.6C-1.5 6.9 6.3-.5 12 5.5 17.7-.5 25.5 6.9 20.2 12.6Z"/></svg>
 Sponsor</a>
 </nav>
+<div id="guide">
+<section>
+<h2>Supported Singapore Business Banks</h2>
+<ul>
+<li><strong>DBS</strong> &mdash; DBS IDEAL account statements, including separate currency sections.</li>
+<li><strong>OCBC</strong> &mdash; OCBC Velocity Business Growth statements in SGD.</li>
+<li><strong>UOB</strong> &mdash; UOB Infinity eBusiness statements with SGD withdrawal, deposit and balance columns.</li>
+<li><strong>ANEXT Bank</strong> &mdash; ANEXT Business Account statements. A printed Daily Balance appears on the last transaction of the day. Older layouts retain per-transaction balances.</li>
+</ul>
+</section>
+<section>
+<h2>Frequently asked questions</h2>
+<details>
+<summary>How do I convert a DBS, OCBC, UOB, or ANEXT business bank statement PDF to Excel or CSV?</summary>
+<p>Read and accept the terms for each PDF, then choose or drop the file. Compare the preview with the statement, select currencies that passed the balance check and download Excel (.xlsx) or CSV.</p>
+</details>
+<details>
+<summary>Are my bank statements uploaded to a server?</summary>
+<p>No. Your browser reads the PDF and creates the download locally. It loads software libraries from the web, but your statement stays on your device.</p>
+</details>
+<details>
+<summary>Which Singapore business bank statements are supported?</summary>
+<p>The converter reads supported business statement PDFs from DBS, OCBC, UOB and ANEXT Bank. Use a PDF with selectable text. Image-only scans cannot be read directly.</p>
+</details>
+<details>
+<summary>Does the converter support multi-currency bank statements?</summary>
+<p>Yes, for DBS and ANEXT PDFs with recognised currency sections. Excel creates one sheet per selected currency. CSV combines them in one file. The supported OCBC and UOB layouts are SGD only.</p>
+</details>
+<details>
+<summary>How does the balance check work?</summary>
+<p>For each currency, the converter adds deposits to the opening balance, subtracts withdrawals and compares the result with the printed closing balance. A passing check can still miss errors. Verify every exported row against the PDF.</p>
+</details>
+</section>
+</div>
 </body>
 </html>

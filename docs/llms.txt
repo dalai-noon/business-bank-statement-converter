@@ -1,0 +1,28 @@
+# Singapore Business Bank Statement Parser
+
+> Free browser converter for Singapore business statement PDFs with selectable text.
+
+- [Converter](https://dalai-noon.github.io/business-bank-statement-parser/)
+- [Source and usage](https://github.com/dalai-noon/business-bank-statement-parser)
+- [JavaScript and Google Apps Script guide](https://github.com/dalai-noon/business-bank-statement-parser/blob/HEAD/DEVELOPMENT.md)
+
+## Supported statements
+
+- DBS IDEAL and ANEXT Business Account support recognised currency sections.
+- ANEXT Daily Balance appears on the last transaction of the day when printed.
+- OCBC Velocity Business Growth and UOB Infinity eBusiness support SGD only.
+
+## Processing and outputs
+
+The browser converter is 100% client-side with zero statement uploads.
+It loads libraries from CDNs and requires acknowledgement for each PDF.
+Excel (.xlsx) uses one sheet per selected currency. CSV (.csv) combines them.
+JavaScript and Apps Script integrations can return transaction objects, rows
+or CSV. The separate Apps Script PDF extractor uses Google Drive and Docs.
+
+## Verification
+
+Opening balance plus deposits minus withdrawals must match the closing
+balance for each selected currency. Download only passing currencies.
+Check every row against the original PDF even after a pass. Automated
+imports can compare stored txId values to flag possible duplicates.

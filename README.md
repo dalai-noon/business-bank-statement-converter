@@ -1,15 +1,24 @@
 # Singapore business bank statement parser
 
-[**Convert a bank statement to Excel or CSV**](https://thedanieltan.github.io/business-bank-statement-parser/) &nbsp; &middot; &nbsp; [Sponsor on GitHub](https://github.com/sponsors/thedanieltan)
+[**Convert a bank statement to Excel or CSV**](https://dalai-noon.github.io/business-bank-statement-parser/) &nbsp; &middot; &nbsp; [Sponsor on GitHub](https://github.com/sponsors/thedanieltan)
 
 Turn a monthly PDF into spreadsheet rows without retyping transactions.
 Your statement stays in your browser. No installation or sign-in is needed.
 
-**Supported banks** &nbsp; ANEXT, DBS, OCBC and UOB.
+## Supported Banks & Formats
+
+Use a business statement PDF with selectable text. Scanned images need text recognition first.
+
+| Bank | Statement Format / Portal | Multi-Currency | Outputs |
+| --- | --- | --- | --- |
+| DBS | DBS IDEAL account statement | Yes, separate currency sections | Excel, CSV |
+| OCBC | OCBC Velocity / Business Growth | SGD only | Excel, CSV |
+| UOB | UOB Infinity / eBusiness | SGD only | Excel, CSV |
+| ANEXT Bank | ANEXT Business Account, including Daily Balance | Separate currency sections where detected | Excel, CSV |
 
 ## How to use the converter
 
-1. [Open the converter](https://thedanieltan.github.io/business-bank-statement-parser/).
+1. [Open the converter](https://dalai-noon.github.io/business-bank-statement-parser/).
    Read the [Disclaimer and Terms of Use](#disclaimer-and-terms-of-use)
    and tick the acknowledgement box. Choose or drop one PDF. Each new
    PDF requires a fresh acknowledgement.
@@ -27,9 +36,6 @@ account digits and the currency. **Reset** clears the preview.
 On ANEXT statements with a Daily Balance column, the printed balance appears
 on the last transaction of that day. Other rows stay blank when the bank
 doesn't provide a balance. Older statements keep their per-transaction balances.
-
-Before adding the rows to your records, check whether someone has already
-imported that month. The converter doesn't keep a history of your files.
 
 ## Disclaimer and Terms of Use
 
@@ -53,7 +59,7 @@ of the chat.
 
 ```text
 Help me set up a monthly bank statement import using this project:
-https://github.com/thedanieltan/business-bank-statement-parser
+https://github.com/dalai-noon/business-bank-statement-parser
 
 First ask me which spreadsheet or accounting system I use, the column
 headings I need, and where I keep my PDFs. Show me a sample using
@@ -76,8 +82,30 @@ Give me short instructions I can follow next month.
 ## If a statement stops working
 
 Banks sometimes change their PDFs. We keep tests for earlier formats when
-adding new ones. [Report a problem](https://github.com/thedanieltan/business-bank-statement-parser/issues/new)
+adding new ones. [Report a problem](https://github.com/dalai-noon/business-bank-statement-parser/issues/new)
 with the bank, statement month, browser and error message. Leave out the
 PDF, screenshots and financial details.
 
 [JavaScript and Google Apps Script guide](DEVELOPMENT.md) &middot; [MIT license](LICENSE)
+
+## FAQ
+
+**Are my PDFs private? Can I work offline?**
+
+The browser reads your PDF locally without uploading it. The page loads PDF
+and Excel libraries from CDNs, so you may need an internet connection.
+
+**Which Singapore banks are supported?**
+
+DBS, OCBC, UOB and ANEXT Bank business statements in the [formats above](#supported-banks--formats).
+
+**How does Excel handle multiple currencies?**
+
+Each selected currency gets its own worksheet. CSV combines the selected
+currencies in one file with a currency column.
+
+**How can I avoid duplicate imports?**
+
+The converter keeps no import history. For automated imports, save each
+transaction's `txId` and flag matches for review before adding rows.
+See the [JavaScript and Apps Script guide](DEVELOPMENT.md).
