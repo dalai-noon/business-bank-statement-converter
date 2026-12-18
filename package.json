@@ -4,6 +4,7 @@
   "license": "MIT",
   "type": "module",
   "files": [
+    "DEVELOPMENT.md",
     "src/core/*.js",
     "src/core/utils",
     "src/core/parsers/anext.js",

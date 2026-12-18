@@ -36,18 +36,31 @@ th{position:sticky;top:0;background:#204846;color:white}
 td:nth-child(-n+3),th:nth-child(-n+3){text-align:left}
 td:nth-child(3){white-space:normal;min-width:220px}
 small{color:#486661}
+details{margin:18px 0;max-width:720px}
+summary{cursor:pointer;color:#006854;font-weight:650}
+li{margin:8px 0}
+#status:empty{display:none}
 </style>
 <main>
 <header><span>Business bank statements</span><span>Singapore</span></header>
 <h1>Statement to spreadsheet</h1>
-<p>For ANEXT and DBS business accounts, OCBC Business Growth (SGD) and UOB business accounts (SGD).</p>
-<p>100% local in your browser &mdash; your bank statement never leaves your device</p>
+<p>Supports ANEXT, DBS, OCBC and UOB.</p>
+<p>Your PDF stays in your browser.</p>
+<details>
+<summary>How to convert your statement</summary>
+<ol>
+<li>Choose a PDF or drop it in the box below.</li>
+<li>Check the transactions and closing balance against your statement. If you only need one currency, select it under <strong>Currency</strong>.</li>
+<li>When the balance check passes, choose <strong>Download Excel</strong> for a workbook or <strong>Download CSV</strong> for an import file.</li>
+</ol>
+<p>If a check fails, compare the preview with the original PDF. You can still download a currency that passed by selecting it separately.</p>
+</details>
 <label id="drop">
 <svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="#006854" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M7 28v9h30v-9M22 29V6M12 16 22 6 32 16"/></svg>
 <strong>Drop a statement PDF here</strong>
 <span class="button">Choose PDF</span><input id="file" type="file" accept=".pdf,application/pdf">
 </label>
-<p id="status" role="status">Internet access loads the PDF and Excel tools. No upload is required.</p>
+<p id="status" role="status"></p>
 <section id="results" hidden>
 <div id="checks"></div>
 <div class="tools">

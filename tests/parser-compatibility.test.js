@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import anext from 'business-bank-statement-parser/anext';
 import dbs from 'business-bank-statement-parser/dbs';
 import * as context from 'business-bank-statement-parser';
@@ -76,6 +78,20 @@ Balance Carried Forward`;
     assert.throws(() => context.assertStatementReadyForImport(anext.parse(text), 99), /continuity failed/);
   }
   assert.equal(context.pickParser(oldDbs), dbs);
+
+  // Keep historical statements usable when adding support for newer PDFs.
+  for (const file of ['dist/browser-bundle.js', 'dist/BankStatementParser.gs']) {
+    const sandbox = {};
+    vm.runInNewContext(readFileSync(new URL('../' + file, import.meta.url), 'utf8'), sandbox);
+    const api = sandbox.BankStatementParser;
+    for (const text of [legacy, modern, oldDbs]) {
+      const expected = context.parseStatement(text);
+      const [statement] = api.parseStatements(text);
+      api.assertStatementReadyForImport(statement, expected.openingBalance);
+      assert.deepEqual(plain(statement), plain(expected));
+      assert.equal(api.toCSV(statement), context.toCSV(expected));
+    }
+  }
   assert.throws(() => context.pickParser('Unknown statement'), /Unsupported statement layout/);
   assert.equal(anext.parse(modern.replace('of which Interest Earned 0.04', '')).balanceCheck.passed, false);
   const badInterest = anext.parse(modern.replace('of which Interest Earned 0.04', 'of which Interest Earned 0.05'));
