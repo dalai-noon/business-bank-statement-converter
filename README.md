@@ -4,7 +4,9 @@
 
 Choose an unlocked PDF with selectable text. The converter reads it in your
 browser. It loads PDF.js and SheetJS from the internet and does not upload
-your statement.
+your statement. The host may make its own network requests. A sandbox
+separates the converter from the surrounding page so it can't read your
+file or preview.
 
 Check the preview against your PDF. If a balance check fails, you can still
 review the rows or select a currency that passed. Choose Excel to keep leading
