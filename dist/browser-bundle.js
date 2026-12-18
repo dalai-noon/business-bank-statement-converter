@@ -31,6 +31,7 @@ var BankStatementParser = (() => {
     downloadName: () => downloadName,
     downloadWorkbook: () => downloadWorkbook,
     extractPdfText: () => extractPdfText,
+    formatMoney: () => formatMoney,
     pageText: () => pageText,
     parseStatement: () => parseStatement,
     parseStatements: () => parseStatements,
@@ -1312,6 +1313,14 @@ var BankStatementParser = (() => {
   // src/exporters/download.js
   var columns = ["date", "description", "outgoing", "incoming", "balance", "currency", "bank", "accountNumber"];
   var headers = ["Date", "Description", "Withdrawal", "Deposit", "Balance", "Currency", "Bank", "Account Number"];
+  var money2 = new Intl.NumberFormat("en-SG", {
+    useGrouping: true,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+  function formatMoney(value) {
+    return money2.format(value);
+  }
   function accountSuffix(statement) {
     const digits2 = String(statement.accountNumber || "").replace(/\D/g, "");
     return digits2.length > 4 ? digits2.slice(-4) : "XXXX";
@@ -1357,7 +1366,11 @@ var BankStatementParser = (() => {
         if (((_a = sheet["A" + i]) == null ? void 0 : _a.t) === "n") sheet["A" + i].z = "dd mmm yyyy";
         for (const column of ["C", "D", "E"]) {
           const cell = sheet[column + i];
-          if ((cell == null ? void 0 : cell.t) === "n") cell.z = "#,##0.00";
+          if ((cell == null ? void 0 : cell.t) === "n") {
+            cell.z = "#,##0.00";
+            const width = sheet["!cols"][column.charCodeAt(0) - 65];
+            width.wch = Math.max(width.wch, formatMoney(cell.v).length + 4);
+          }
         }
       }
       xlsx.utils.book_append_sheet(book, sheet, statement.currency);

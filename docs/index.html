@@ -30,16 +30,14 @@ button:disabled{opacity:.45;cursor:default}
 .tools{margin:24px 0 14px}
 .tools label{margin-right:auto}
 .scroll{overflow:auto;max-height:55vh;border-radius:12px;background:white}
-table{border-spacing:0;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+table{min-width:max-content;border-spacing:0;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
 td,th{padding:12px;text-align:right;white-space:nowrap;border-bottom:1px solid #e6efec}
 th{position:sticky;top:0;background:#204846;color:white}
 td:nth-child(-n+3),th:nth-child(-n+3){text-align:left}
-td:nth-child(3){min-width:200px;max-width:32ch;overflow:hidden;text-overflow:ellipsis}
+td:nth-child(3){width:32ch;min-width:200px;max-width:32ch;overflow:hidden;text-overflow:ellipsis}
 #csv,#reset{background:white;color:#006854;border:1px solid #81aca3}
-#filenames{overflow-wrap:anywhere;font-size:14px}
 #summary{font-weight:650}
 #reset{padding:8px 14px}
-small{color:#486661}
 #steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:0;list-style:none;counter-reset:step;margin:24px 0}
 #steps li{counter-increment:step;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;color:#456161;font-size:15px}
 #steps li::before{content:counter(step);grid-row:span 2;border-radius:50%;background:#d4ebe3;color:#165747;width:30px;height:30px;text-align:center;line-height:30px;font-weight:700}
@@ -88,13 +86,10 @@ The parser can miss or misread transactions even when the balance check passes. 
 <label>Currency <select id="currency"></select></label>
 <button id="excel" aria-describedby="notice">Download Excel (.xlsx)</button><button id="csv" aria-describedby="notice">Download CSV</button>
 </div>
-<div id="filenames">
-</div>
 <div class="scroll"><table><thead><tr><th>Date<th>Currency<th>Description<th>Withdrawal<th>Deposit<th>Balance</tr></thead><tbody></tbody></table></div>
-<p><small>Excel creates one sheet per currency. CSV keeps the selected currencies in a single file.</small></p>
 </section>
 </main>
-<script src="browser-bundle.js?v=bc787e3f10c20eea"></script>
+<script src="browser-bundle.js?v=af1f8e9407ce2332"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script>
 const api = BankStatementParser;
@@ -131,7 +126,7 @@ function preview() {
   body.replaceChildren();
   for (const row of rows) {
     const tr = body.insertRow();
-    for (const cell of row) tr.insertCell().textContent = typeof cell === 'number' ? cell.toFixed(2) : cell;
+    for (const cell of row) tr.insertCell().textContent = typeof cell === 'number' ? api.formatMoney(cell) : cell;
   }
   const failed = data.some(s => !s.balanceCheck.passed);
   statusLine.textContent = 'Showing ' + rows.length + ' of ' + count + ' transactions. ' +
@@ -141,8 +136,6 @@ function preview() {
   }
   $('csv').disabled = failed || !count;
   $('excel').disabled = failed || !count || !window.XLSX;
-  const name = api.downloadName(data);
-  $('filenames').textContent = failed ? '' : (window.XLSX ? name + '.xlsx   /   ' : '') + name + '.csv';
   if (!window.XLSX) statusLine.textContent += ' Excel tool unavailable. Reconnect and reload for Excel.';
 }
 function reset() {
@@ -152,7 +145,7 @@ function reset() {
   $('file').value = '';
   $('csv').disabled = $('excel').disabled = true;
   filter.replaceChildren();
-  $('summary').textContent = $('filenames').textContent = statusLine.textContent = '';
+  $('summary').textContent = statusLine.textContent = '';
   $('results').hidden = true;
   document.querySelector('tbody').replaceChildren();
   $('checks').replaceChildren();
@@ -215,7 +208,7 @@ async function read(file) {
       badge.textContent = s.bank + ' ' + s.currency + ' | Balance Check ' +
         (check.passed ? 'Passed' : 'Failed - ' + (s.parseWarning || check.reason)) +
         ' | ' + s.transactions.length + ' transactions' +
-        (s.closingBalance == null ? '' : ' | Closing ' + s.closingBalance.toFixed(2));
+        (s.closingBalance == null ? '' : ' | Closing ' + api.formatMoney(s.closingBalance));
       $('checks').append(badge);
     }
     preview();

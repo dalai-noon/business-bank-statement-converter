@@ -5,6 +5,14 @@ import { toCSV } from './csv.js';
 const columns = ['date', 'description', 'outgoing', 'incoming', 'balance', 'currency', 'bank', 'accountNumber'];
 const headers = ['Date', 'Description', 'Withdrawal', 'Deposit', 'Balance', 'Currency', 'Bank', 'Account Number'];
 
+const money = new Intl.NumberFormat('en-SG', {
+  useGrouping: true, minimumFractionDigits: 2, maximumFractionDigits: 2
+});
+
+export function formatMoney(value) {
+  return money.format(value);
+}
+
 export function accountSuffix(statement) {
   const digits = String(statement.accountNumber || '').replace(/\D/g, '');
   return digits.length > 4 ? digits.slice(-4) : 'XXXX';
@@ -51,7 +59,12 @@ export function downloadWorkbook(statements, xlsx) {
       if (sheet['A' + i]?.t === 'n') sheet['A' + i].z = 'dd mmm yyyy';
       for (const column of ['C', 'D', 'E']) {
         const cell = sheet[column + i];
-        if (cell?.t === 'n') cell.z = '#,##0.00';
+        if (cell?.t === 'n') {
+          cell.z = '#,##0.00';
+          // Leave room for grouping, cents and the filter control.
+          const width = sheet['!cols'][column.charCodeAt(0) - 65];
+          width.wch = Math.max(width.wch, formatMoney(cell.v).length + 4);
+        }
       }
     }
     xlsx.utils.book_append_sheet(book, sheet, statement.currency);

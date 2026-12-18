@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accountSuffix, downloadName, downloadCSV, previewData } from '../src/exporters/download.js';
+import { formatMoney, accountSuffix, downloadName, downloadCSV, previewData } from '../src/exporters/download.js';
 import { parseStatements } from 'business-bank-statement-parser';
 
 function section(code, count) {
@@ -39,4 +39,19 @@ test('the preview limit cannot hide a balance failure on the last row', () => {
   assert.equal(previewData(data).rows.length, 10);
   assert.equal(data[0].balanceCheck.passed, true);
   assert.equal(data[1].balanceCheck.passed, false);
+});
+
+test('large preview amounts have grouped digits and cents while CSV remains numeric', () => {
+  assert.equal(formatMoney(0), '0.00');
+  assert.equal(formatMoney(1234567890.1), '1,234,567,890.10');
+  assert.equal(formatMoney(12345678901.23), '12,345,678,901.23');
+  assert.equal(formatMoney(-123456789012.34), '-123,456,789,012.34');
+  const data = parseStatements([
+    'DBS Bank Account Statement', 'Currency: SGD', 'Balance Brought Forward 0.00',
+    '02-Jan-30 02-Jan-30 SAMPLE 123,456,789,012.34 123,456,789,012.34',
+    'Balance Carried Forward 123,456,789,012.34'
+  ].join('\n'));
+  assert.equal(data[0].balanceCheck.passed, true);
+  assert.equal(formatMoney(previewData(data).rows[0][5]), '123,456,789,012.34');
+  assert.ok(downloadCSV(data).includes(',123456789012.34,123456789012.34,SGD,'));
 });
