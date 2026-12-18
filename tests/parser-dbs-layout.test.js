@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import * as library from 'business-bank-statement-parser';
 import parser from 'business-bank-statement-parser/dbs';
 const parse = text => parser.parse(text);
 const text = `DBS Bank Account Statement
@@ -114,4 +117,27 @@ test('parse does not assign categories; optional hints leave business purpose to
   assert.equal(parse(text).transactions.some(t => Object.hasOwn(t, 'type')), false);
   assert.equal(parser.guessType({ incoming: null, outgoing: 5, description: 'MONTHLY ACCOUNT FEE' }), 'BANK CHARGES');
   assert.equal(parser.guessType({ incoming: 0.01, outgoing: null, description: 'INTEREST EARNED' }), 'BANK INTEREST');
+});
+
+test('DBS page boundaries and printed totals survive auto-detection and bundling', () => {
+  const apis = [library];
+  for (const name of ['browser-bundle.js', 'BankStatementParser.gs']) {
+    const context = {};
+    vm.runInNewContext(readFileSync(new URL('../dist/' + name, import.meta.url), 'utf8'), context);
+    apis.push(context.BankStatementParser);
+  }
+  const wrapped = text.replace('05-Jan-30 235.85', 'CONTINUED REFERENCE\n05-Jan-30 235.85');
+  for (const api of apis) {
+    const [statement] = api.parseStatements(wrapped);
+    assert.equal(statement.bank, 'DBS');
+    assert.equal(statement.currency, 'SGD');
+    api.assertStatementReadyForImport(statement);
+    const csv = api.toCSV(statement);
+    assert.match(csv, /SAMPLE CUSTOMER PTE LTD CONTINUED REFERENCE/);
+    assert.doesNotMatch(csv, /ACCOUNT HOLDER|EXAMPLE STREET|UNRELATED FOOTER|NOT A TRANSACTION/);
+
+    const changed = api.parseStatement(wrapped.replace('Total 46.25 82.10', 'Total 56.25 92.10'));
+    assert.equal(changed.balanceCheck.variance, 0);
+    assert.throws(() => api.assertStatementReadyForImport(changed), /debit total/i);
+  }
 });
