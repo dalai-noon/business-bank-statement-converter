@@ -83,4 +83,4 @@ For local debugging, `prepareFixtureText(text, { extraRedactions: ['SAMPLE'] })`
 masks common identifiers. Inspect the result manually. Setting `sanitize: false`
 returns the original text. Keep raw extracts in ignored `*.raw.txt` files.
 
-[MIT license](LICENSE)
+[MIT license](LICENSE) (SPDX-License-Identifier: MIT)
