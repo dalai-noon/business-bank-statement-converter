@@ -1,6 +1,6 @@
-# Singapore business bank statement parser
+# Singapore Business Bank Statement Converter
 
-[**Convert a bank statement to Excel or CSV**](https://dalai-noon.github.io/business-bank-statement-parser/) &nbsp; &middot; &nbsp; [Sponsor on GitHub](https://github.com/sponsors/thedanieltan)
+[**Convert a bank statement to Excel or CSV**](https://dalai-noon.github.io/business-bank-statement-converter/) &nbsp; &middot; &nbsp; [Sponsor on GitHub](https://github.com/sponsors/thedanieltan)
 
 Turn a monthly PDF into spreadsheet rows without retyping transactions.
 Your statement stays in your browser. No installation or sign-in is needed.
@@ -18,7 +18,7 @@ Use a business statement PDF with selectable text. Scanned images need text reco
 
 ## How to use the converter
 
-1. [Open the converter](https://dalai-noon.github.io/business-bank-statement-parser/).
+1. [Open the converter](https://dalai-noon.github.io/business-bank-statement-converter/).
    Read the [Disclaimer and Terms of Use](#disclaimer-and-terms-of-use)
    and tick the acknowledgement box. Choose or drop one PDF. Each new
    PDF requires a fresh acknowledgement.
@@ -59,7 +59,7 @@ of the chat.
 
 ```text
 Help me set up a monthly bank statement import using this project:
-https://github.com/dalai-noon/business-bank-statement-parser
+https://github.com/dalai-noon/business-bank-statement-converter
 
 First ask me which spreadsheet or accounting system I use, the column
 headings I need, and where I keep my PDFs. Show me a sample using
@@ -82,7 +82,7 @@ Give me short instructions I can follow next month.
 ## If a statement stops working
 
 Banks sometimes change their PDFs. We keep tests for earlier formats when
-adding new ones. [Report a problem](https://github.com/dalai-noon/business-bank-statement-parser/issues/new)
+adding new ones. [Report a problem](https://github.com/dalai-noon/business-bank-statement-converter/issues/new)
 with the bank, statement month, browser and error message. Leave out the
 PDF, screenshots and financial details.
 

@@ -5,15 +5,15 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.sheetjs.com https://cdn.jsdelivr.net; style-src 'unsafe-inline'; frame-src 'self'; worker-src blob:; connect-src 'none'; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="msvalidate.01" content="DD516DA474952FB7A148A6481C353013">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Singapore Business Bank Statement to Excel &amp; CSV Converter (DBS, OCBC, UOB, ANEXT)</title>
+<title>Singapore Business Bank Statement Converter</title>
 <meta name="description" content="Free, private browser tool to convert Singapore business bank statement PDFs from DBS, OCBC, UOB, and ANEXT into Excel (.xlsx) or CSV. 100% local processing.">
-<link rel="canonical" href="https://dalai-noon.github.io/business-bank-statement-parser/">
-<meta property="og:title" content="Singapore Business Bank Statement to Excel &amp; CSV Converter (DBS, OCBC, UOB, ANEXT)">
+<link rel="canonical" href="https://dalai-noon.github.io/business-bank-statement-converter/">
+<meta property="og:title" content="Singapore Business Bank Statement Converter">
 <meta property="og:description" content="Free, private browser tool to convert Singapore business bank statement PDFs from DBS, OCBC, UOB, and ANEXT into Excel (.xlsx) or CSV. 100% local processing.">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://dalai-noon.github.io/business-bank-statement-parser/">
+<meta property="og:url" content="https://dalai-noon.github.io/business-bank-statement-converter/">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Singapore Business Bank Statement to Excel &amp; CSV Converter (DBS, OCBC, UOB, ANEXT)">
+<meta name="twitter:title" content="Singapore Business Bank Statement Converter">
 <meta name="twitter:description" content="Free, private browser tool to convert Singapore business bank statement PDFs from DBS, OCBC, UOB, and ANEXT into Excel (.xlsx) or CSV. 100% local processing.">
 <script type="application/ld+json">
 {
@@ -24,11 +24,11 @@
         "SoftwareApplication",
         "SoftwareSourceCode"
       ],
-      "name": "Singapore Business Bank Statement Parser",
+      "name": "Singapore Business Bank Statement Converter",
       "applicationCategory": "FinanceApplication",
       "operatingSystem": "Any (Web Browser)",
-      "url": "https://dalai-noon.github.io/business-bank-statement-parser/",
-      "codeRepository": "https://github.com/dalai-noon/business-bank-statement-parser",
+      "url": "https://dalai-noon.github.io/business-bank-statement-converter/",
+      "codeRepository": "https://github.com/dalai-noon/business-bank-statement-converter",
       "license": "https://opensource.org/license/mit",
       "offers": {
         "@type": "Offer",
@@ -158,7 +158,7 @@ td:nth-child(3){width:32ch;min-width:200px;max-width:32ch;overflow:hidden;text-o
 </style>
 <main>
 <header><span>Business bank statements</span><span>Singapore</span></header>
-<h1>Statement to spreadsheet</h1>
+<h1>Singapore Business Bank Statement Converter</h1>
 <p>Supports ANEXT, DBS, OCBC and UOB. Your PDF stays in your browser.</p>
 <ol id="steps" aria-label="How to convert your statement">
 <li><strong>Choose a PDF</strong><span>Read and accept the terms for this PDF, then choose or drop your statement.</span></li>
@@ -355,23 +355,23 @@ const template = document.getElementById('converter');
 if (location.protocol === 'file:') {
   const local = template.innerHTML;
   document.open();
-  document.write('<!doctype html><title>Bank statement converter</title>' + local);
+  document.write('<!doctype html><title>Singapore Business Bank Statement Converter</title>' + local);
   document.close();
 } else {
   const frame = document.createElement('iframe');
-  frame.title = 'Bank statement converter';
+  frame.title = 'Singapore Business Bank Statement Converter';
   frame.setAttribute('sandbox', 'allow-scripts allow-downloads');
   const policy = "default-src 'none'; script-src 'unsafe-inline' " + new URL('browser-bundle.js', location.href).href +
     " https://cdn.sheetjs.com https://cdn.jsdelivr.net;" +
     " style-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'";
   frame.srcdoc = '<!doctype html><html lang="en"><meta charset="utf-8">' +
     '<meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
-    '<title>Bank statement converter</title>' + template.innerHTML + '</html>';
+    '<title>Singapore Business Bank Statement Converter</title>' + template.innerHTML + '</html>';
   document.body.prepend(frame);
 }
 </script>
 <nav id="links" aria-label="Project links">
-<a href="https://github.com/dalai-noon/business-bank-statement-parser" target="_blank" rel="noopener noreferrer">View on GitHub <span aria-hidden="true">&#8599;</span></a>
+<a href="https://github.com/dalai-noon/business-bank-statement-converter" target="_blank" rel="noopener noreferrer">View on GitHub <span aria-hidden="true">&#8599;</span></a>
 <a href="https://github.com/sponsors/thedanieltan" target="_blank" rel="noopener noreferrer">
 <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21 3.8 12.6C-1.5 6.9 6.3-.5 12 5.5 17.7-.5 25.5 6.9 20.2 12.6Z"/></svg>
 Sponsor</a>

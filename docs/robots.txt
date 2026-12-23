@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://dalai-noon.github.io/business-bank-statement-parser/sitemap.xml
+Sitemap: https://dalai-noon.github.io/business-bank-statement-converter/sitemap.xml

@@ -1,10 +1,10 @@
-# Singapore Business Bank Statement Parser
+# Singapore Business Bank Statement Converter
 
 > Free browser converter for Singapore business statement PDFs with selectable text.
 
-- [Converter](https://dalai-noon.github.io/business-bank-statement-parser/)
-- [Source and usage](https://github.com/dalai-noon/business-bank-statement-parser)
-- [JavaScript and Google Apps Script guide](https://github.com/dalai-noon/business-bank-statement-parser/blob/HEAD/DEVELOPMENT.md)
+- [Converter](https://dalai-noon.github.io/business-bank-statement-converter/)
+- [Source and usage](https://github.com/dalai-noon/business-bank-statement-converter)
+- [JavaScript and Google Apps Script guide](https://github.com/dalai-noon/business-bank-statement-converter/blob/HEAD/DEVELOPMENT.md)
 
 ## Supported statements
 

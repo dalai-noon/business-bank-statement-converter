@@ -4,7 +4,7 @@
 
 ## JavaScript
 
-Clone this repository, then run `npm install /path/to/business-bank-statement-parser`
+Clone this repository, then run `npm install /path/to/business-bank-statement-converter`
 in your application. The library takes extracted text. It has no runtime
 dependencies.
 
