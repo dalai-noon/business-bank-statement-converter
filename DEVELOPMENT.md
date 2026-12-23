@@ -86,3 +86,33 @@ masks common identifiers. Inspect the result manually. Setting `sanitize: false`
 returns the original text. Keep raw extracts in ignored `*.raw.txt` files.
 
 [MIT license](LICENSE) (SPDX-License-Identifier: MIT)
+
+## Bank compatibility and publication
+
+Each built-in parser owns a semantic VERSION in src/core/parsers. Read parserVersion
+on each parsed statement. Bump the affected bank version for parser changes,
+including changes to its PDF extraction. Use patch for corrections and minor
+for additional layouts. Preserve accepted formats on every release.
+
+| Parser | Required coverage |
+| --- | --- |
+| ANEXT | Legacy running balances, daily balances, wrapped descriptions and multiple currencies |
+| DBS | Split and combined rows, page headers and carry checks, signed balances, gross totals and blank columns |
+| OCBC | Business Growth SGD, compact and repeated headings, delayed totals with matching page identity |
+| UOB | SGD table geometry, explicit totals, one blank movement column, verified inactive periods |
+
+The shared [regression inventory](tests/compatibility.json) lists required tests
+by file. Add a synthetic fixture and register its test for each new layout.
+Never commit customer PDFs, extracts, filenames or generated account exports.
+Run `npm ci` and `npm run release:check` with Node 24. Commit the regenerated
+bundles and HTML together. A missing, failed, skipped or pending test blocks
+publication. Pull requests and master pushes also check the prior inventory for
+removed requirements. Keep earlier test cases intact.
+
+The Pages workflow publishes only the verified docs artifact from master.
+A failing build leaves the previous deployment in place. Revert faulty code
+through the same checks. Apps Script deployment remains separate.
+
+Blank movement columns require PDF column positions. Plain text alone cannot
+prove the missing side. UOB periods with verified zero movement retain the
+opening and closing balances in Excel Summary without synthetic transactions.

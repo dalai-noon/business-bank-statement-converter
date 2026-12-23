@@ -66,6 +66,7 @@ function withoutPeriodHeaders(section, fullText) {
 
 export const ParserAnext = {
 
+  VERSION: '1.0.0',
   BANK_NAME: 'ANEXT',
 
   _DATE: '\\d{1,2}[\\s-]+[A-Za-z]{3,9}[\\s-]+\\d{4}', // "01 May 2026"

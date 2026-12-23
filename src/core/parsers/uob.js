@@ -22,6 +22,7 @@ function statementDate(value, start, end) {
 }
 
 export const ParserUob = {
+  VERSION: '1.1.0',
   BANK_NAME: 'UOB',
 
   detect(text) {
@@ -113,6 +114,11 @@ export const ParserUob = {
     }
     const statement = { bank: 'UOB', currency: 'SGD', accountNumber, statementPeriod: { start, end },
       openingBalance, closingBalance, transactions, statementTotals };
+    if (!transactions.length && !invalid && accountNumber && start && end && start <= end &&
+        openingBalance !== null && openingBalance === closingBalance &&
+        statementTotals?.debit === 0 && statementTotals.credit === 0) {
+      statement.noActivity = true;
+    }
     statement.balanceCheck = validateStatementBalance(statement);
     return statement;
   },

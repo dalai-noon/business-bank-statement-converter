@@ -137,11 +137,11 @@ export function downloadWorkbook(input, xlsx) {
     xlsx.utils.book_append_sheet(book, sheet, name);
     return sheet;
   }
-  if (statements.length > 1) {
+  if (statements.length > 1 || statements[0]?.noActivity) {
     for (const tab of tabs) for (const s of tab.statements) {
       const total = field => s.transactions.reduce((sum,t) => sum + cents(t[field] || 0), 0) / 100;
       summary.push([tab.name, start(s), end(s), s.openingBalance, total('outgoing'), total('incoming'),
-        s.closingBalance, s.balanceCheck.passed ? 'Passed' : 'Failed', tab.continuity]);
+        s.closingBalance, s.noActivity ? 'Passed (inactive)' : s.balanceCheck.passed ? 'Passed' : 'Failed', tab.continuity]);
     }
     append('Summary', summary, [33,15,15,17,17,17,17,19,36], 'DEFG');
   }

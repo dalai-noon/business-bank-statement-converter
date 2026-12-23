@@ -8,6 +8,7 @@ export function parseMany(parser, text, { includeZeroBalances = false } = {}) {
     const statement = parser.parseSection
       ? parser.parseSection(section.text, text, section.currency)
       : parser.parse(section.text);
+    statement.parserVersion = parser.VERSION;
     statement.currency = section.currency;
     const counts = new Map();
     for (const row of statement.transactions) {
@@ -17,7 +18,7 @@ export function parseMany(parser, text, { includeZeroBalances = false } = {}) {
       counts.set(date, index + 1);
     }
     statement.balanceCheck = validateStatementBalance(statement);
-    if (!includeZeroBalances && !statement.transactions.length &&
+    if (!includeZeroBalances && statement.bank !== 'UOB' && !statement.transactions.length &&
         statement.openingBalance === 0 && statement.closingBalance === 0) continue;
     results.push(statement);
   }

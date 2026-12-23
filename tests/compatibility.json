@@ -1,0 +1,68 @@
+{
+  "bank-formats.test.js": [
+    "DBS repeated pages preserve signed balances and reject conflicting carry, period or account",
+    "DBS one-sided totals need a proven column and independent row agreement",
+    "UOB inactive periods require verified balances, account, dates and both zero totals",
+    "All parser versions agree across the library, browser and Apps Script"
+  ],
+  "browser-consent.test.js": [
+    "the browser gates both PDF entry points and consumes consent before starting a read"
+  ],
+  "download.test.js": [
+    "preview counts the full selection and CSV includes all transactions in source order",
+    "the preview limit cannot hide a balance failure on the last row",
+    "large preview amounts have grouped digits and cents while CSV remains numeric",
+    "six reversed months roll forward once with summary, dates and editable fields",
+    "split discontinuities and prevent suffix collisions"
+  ],
+  "parser-anext.test.js": [
+    "parser-anext regression",
+    "ANEXT strips repeated period headers without losing a transaction or payee",
+    "ANEXT daily balances survive inline and grouped amounts without inventing intraday figures"
+  ],
+  "parser-compatibility.test.js": [
+    "parser-compatibility regression"
+  ],
+  "parser-dbs-layout.test.js": [
+    "page boundaries discard arbitrary holder/address/footer text, not transaction names",
+    "wrapped descriptions resume after a complete repeated table heading",
+    "a genuine counterparty beginning Total is retained",
+    "printed summary independently detects offsetting debit/credit omissions",
+    "printed credit mismatch, malformed summary and duplicate summary fail closed",
+    "comma-grouped summary amounts are parsed independently",
+    "the common column heading may precede the currency marker",
+    "legacy extracts without printed summary or proven column order retain their shape",
+    "split and combined dated rows retain cent-precision cash amounts",
+    "amounts in another currency do not participate in the SGD summary",
+    "parse does not assign categories; optional hints leave business purpose to callers",
+    "DBS page boundaries and printed totals survive auto-detection and bundling"
+  ],
+  "parser-dbs.test.js": [
+    "parser-dbs regression"
+  ],
+  "parser-ocbc.test.js": [
+    "OCBC preserves account, posting dates, wrapped references and both printed totals",
+    "OCBC rejects inconsistent page identity, incomplete tables and invalid posting dates",
+    "OCBC verifies gross totals, row movement and independent closing balance",
+    "OCBC auto-detection and exports agree across ESM and both bundles",
+    "OCBC recognizes irregular bank, title and table spacing across pages",
+    "OCBC can identify a complete Business Growth table without a text logo",
+    "OCBC delayed totals require a fresh matching header and verified amounts"
+  ],
+  "parser-uob.test.js": [
+    "UOB SGD routes through the registry and reconciles calendar days, amounts and totals",
+    "UOB blocks damaged rows, missing summaries, invalid periods and offsetting omissions",
+    "UOB is built into ESM, browser and Apps Script with identical CSV output",
+    "UOB recognizes compact PDF headings and spaced currency letters",
+    "UOB accepts a blank gross total only with proof of column position"
+  ],
+  "universal.test.js": [
+    "DBS isolates currencies and keeps dormant balances",
+    "ANEXT non-SGD primary and repeated identical same-day movements",
+    "registry rejects unknown and ambiguous layouts",
+    "exports preserve order, dates, nulls, quotes and embedded line breaks",
+    "fixed-width sanitizer preserves money, dates and parsing, bypass is exact",
+    "PDF fragments sort by baseline and join adjacent glyphs",
+    "both standalone bundles agree with ESM and Drive cleanup survives failure"
+  ]
+}

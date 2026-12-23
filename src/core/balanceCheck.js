@@ -21,7 +21,10 @@ export function validateStatementBalance(statement, tolerance) {
     };
   }
 
-  if (!txns.length) {
+  const verifiedIdle = statement.bank === 'UOB' && statement.noActivity === true &&
+    statement.statementTotals?.debit === 0 && statement.statementTotals.credit === 0 &&
+    statement.openingBalance === statement.closingBalance;
+  if (!txns.length && !verifiedIdle) {
     return {
       passed: false,
       reason: 'No transactions were parsed.',

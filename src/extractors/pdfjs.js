@@ -1,11 +1,23 @@
-// UOB leaves an unused gross total blank. Only restore that cell when
-// the printed SGD column edges prove which side is blank and the closing
-// balance is present. The parser still verifies both totals and every row.
+// Restore blank gross totals only when the printed column edges prove alignment.
+function aligned(part, edge) {
+  return part.width > 0 && Math.abs(part.x + part.width - edge) <= part.height / 2;
+}
+
+function dbsTotal(parts, edges) {
+  if (!edges || parts.length !== 2 || !/^Total$/i.test(parts[0].text)) return null;
+  const movement = parts[1];
+  const debit = aligned(movement, edges[0]), credit = aligned(movement, edges[1]);
+  if (debit === credit || !/^[\d,]+\.\d{2}$/.test(movement.text)) return null;
+  return debit ? 'Total ' + movement.text + ' 0.00' : 'Total 0.00 ' + movement.text;
+}
+
 function uobTotal(parts, edges) {
+  if (edges && parts.length === 2 && /^Total$/i.test(parts[0].text) &&
+      aligned(parts[1], edges[2]) && !aligned(parts[1], edges[0]) && !aligned(parts[1], edges[1])) {
+    return 'Total 0.00 0.00 ' + parts[1].text;
+  }
   if (!edges || parts.length !== 3 || !/^Total$/i.test(parts[0].text)) return null;
   const [, movement, closing] = parts;
-  const aligned = (part, edge) => part.width > 0 &&
-    Math.abs(part.x + part.width - edge) <= part.height / 2;
   if (!aligned(closing, edges[2])) return null;
   const debit = aligned(movement, edges[0]);
   const credit = aligned(movement, edges[1]);
@@ -39,7 +51,7 @@ export function pageText(items) {
     }
     row.push(part);
   }
-  let uobHeading = false, edges = null;
+  let uobHeading = false, edges = null, dbsEdges = null;
   return rows.map(parts => {
     parts.sort((a, b) => a.x - b.x);
     let line = '', previous;
@@ -53,8 +65,12 @@ export function pageText(items) {
       edges = parts.map(p => p.x + p.width);
     }
     uobHeading = /^Date Description Withdrawals Deposits Balance$/i.test(line);
-    const total = uobTotal(parts, edges);
-    if (/^Total\b|End of Transaction/i.test(line)) edges = null;
+    if (/Withdrawal Deposit Balance$/i.test(line) &&
+        /^Withdrawal$/i.test(parts[parts.length - 3]?.text) && /^Deposit$/i.test(parts[parts.length - 2]?.text)) {
+      dbsEdges = parts.slice(-3, -1).map(p => p.x + p.width);
+    }
+    const total = uobTotal(parts, edges) ?? dbsTotal(parts, dbsEdges);
+    if (/^Total\b|End of Transaction/i.test(line)) edges = dbsEdges = null;
     return total ?? line;
   }).join('\n');
 }

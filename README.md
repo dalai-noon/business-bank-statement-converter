@@ -119,3 +119,9 @@ named after the tab. The Summary is available only in Excel.
 The converter keeps no import history. For automated imports, save each
 transaction's `txId` and flag matches for review before adding rows.
 See the [JavaScript and Apps Script guide](DEVELOPMENT.md).
+
+### Format compatibility
+
+[Bank versions and release checks](DEVELOPMENT.md#bank-compatibility-and-publication)
+cover supported layouts. Verified inactive UOB statements retain their balances
+in the Excel Summary. A CSV with no transactions contains only the headers.

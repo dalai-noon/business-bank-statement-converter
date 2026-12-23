@@ -23,6 +23,7 @@ function checkedDate(value) {
 }
 
 export const ParserOcbc = {
+  VERSION: '1.0.0',
   BANK_NAME: 'OCBC',
 
   detect(text) {

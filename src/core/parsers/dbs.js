@@ -42,10 +42,11 @@ import { parseDate, toNumber, primarySection } from '../utils/normalize.js';
 
 export const ParserDbs = {
 
+  VERSION: '1.1.0',
   BANK_NAME: 'DBS',
 
   _DATE: '\\d{1,2}-[A-Za-z]{3}-\\d{2,4}',   // "04-May-26" or "01-May-2026"
-  _AMOUNT: /^[\d,]+\.\d{2}$/,
+  _AMOUNT: /^-?[\d,]+\.\d{2}$/,
 
   detect: function (text) {
     return /DBS\s*Bank/i.test(text) && /Account Statement/i.test(text) && /Balance Brought Forward|Withdrawal\s+Deposit\s+Balance/i.test(text);
@@ -58,6 +59,14 @@ export const ParserDbs = {
   parseSection: function (section, text = section) {
     const accountNumber = this._extractAccountNumber(text);
     const period = this._extractStatementPeriod(text);
+    for (const line of text.split('\n')) {
+      if (!/^\d{1,2}-[a-z]{3}-\d{2,4}\s+to\s+/i.test(line.trim())) continue;
+      const page = this._extractStatementPeriod(line);
+      const id = this._extractAccountNumber(line);
+      if (+page.start !== +period.start || +page.end !== +period.end || (id && id !== accountNumber)) {
+        throw new Error('Inconsistent DBS page identity.');
+      }
+    }
     const res = this._extractTransactions(section);
 
     let closingBalance = null;
@@ -65,7 +74,7 @@ export const ParserDbs = {
       if (res.transactions[i].balance !== null) { closingBalance = res.transactions[i].balance; break; }
     }
 
-    const carried = section.match(/(?:Balance Carried Forward|Closing Balance)\s+([\d,]+\.\d{2})/i);
+    const carried = section.match(/(?:Balance Carried Forward|Closing Balance)\s+(-?[\d,]+\.\d{2})/i);
     if (carried) closingBalance = toNumber(carried[1]);
 
     // Opening balance fallback (if "Balance Brought Forward" wasn't captured):
@@ -145,6 +154,7 @@ export const ParserDbs = {
     return String(text).split('\n').filter(function (raw) {
       const line = raw.trim();
       if (finished) return false;
+      if (/^\d{1,2}-[a-z]{3}-\d{2,4}\s+to\s+\d{1,2}-[a-z]{3}-\d{2,4}(?:\s+Account\s+No[.:：]*\s*[\d-]+)?\s*$/i.test(line)) return false;
       if (/^Total(?:\s+[\d,]+\.\d{2}(?:\s|$)|\s*$)/i.test(line) || /\bBalance Carried Forward\b/i.test(line)) {
         finished = true;
         return false;
@@ -204,16 +214,20 @@ export const ParserDbs = {
 
     lines.forEach(function (line) {
       if (/Balance Brought Forward/i.test(line)) {
-        const m = line.match(/([\d,]+\.\d{2})/);
-        if (m) openingBalance = self._toNumber(m[1]);
+        const m = line.match(/Balance Brought Forward\s+(-?[\d,]+\.\d{2})/i);
+        if (m && openingBalance === null) openingBalance = self._toNumber(m[1]);
+        else if (openingBalance !== null && (!m || self._toNumber(m[1]) !==
+            (balances.length ? balances[balances.length - 1] : openingBalance))) {
+          throw new Error('DBS page opening does not match preceding balance.');
+        }
         return;
       }
       const two = line.match(twoDateRe);
       if (two) {
         // Combined line: txnDate valueDate details <amount> <balance>
-        const amts = (two[3].match(/[\d,]+\.\d{2}/g) || []);
+        const amts = (two[3].match(/-?[\d,]+\.\d{2}/g) || []);
         const balance = amts.length ? self._toNumber(amts[amts.length - 1]) : null;
-        const desc = two[3].replace(/[\d,]+\.\d{2}/g, ' ').replace(/\s+/g, ' ').trim();
+        const desc = two[3].replace(/-?[\d,]+\.\d{2}/g, ' ').replace(/\s+/g, ' ').trim();
         entries.push({
           date: self._parseDate(two[1]),
           descTokens: [desc],

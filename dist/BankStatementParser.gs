@@ -40,6 +40,7 @@ var BankStatementParser = (() => {
 
   // src/core/balanceCheck.js
   function validateStatementBalance(statement, tolerance) {
+    var _a;
     const tol = tolerance === void 0 ? 5e-3 : tolerance;
     const txns = statement.transactions || [];
     if (statement.openingBalance === null || statement.openingBalance === void 0 || statement.closingBalance === null || statement.closingBalance === void 0) {
@@ -51,7 +52,8 @@ var BankStatementParser = (() => {
         variance: null
       };
     }
-    if (!txns.length) {
+    const verifiedIdle = statement.bank === "UOB" && statement.noActivity === true && ((_a = statement.statementTotals) == null ? void 0 : _a.debit) === 0 && statement.statementTotals.credit === 0 && statement.openingBalance === statement.closingBalance;
+    if (!txns.length && !verifiedIdle) {
       return {
         passed: false,
         reason: "No transactions were parsed.",
@@ -222,6 +224,7 @@ var BankStatementParser = (() => {
     const results = [];
     for (const section of sections) {
       const statement = parser.parseSection ? parser.parseSection(section.text, text, section.currency) : parser.parse(section.text);
+      statement.parserVersion = parser.VERSION;
       statement.currency = section.currency;
       const counts = /* @__PURE__ */ new Map();
       for (const row of statement.transactions) {
@@ -231,7 +234,7 @@ var BankStatementParser = (() => {
         counts.set(date, index + 1);
       }
       statement.balanceCheck = validateStatementBalance(statement);
-      if (!includeZeroBalances && !statement.transactions.length && statement.openingBalance === 0 && statement.closingBalance === 0) continue;
+      if (!includeZeroBalances && statement.bank !== "UOB" && !statement.transactions.length && statement.openingBalance === 0 && statement.closingBalance === 0) continue;
       results.push(statement);
     }
     return results;
@@ -270,6 +273,7 @@ var BankStatementParser = (() => {
     return result.join("\n");
   }
   var ParserAnext = {
+    VERSION: "1.0.0",
     BANK_NAME: "ANEXT",
     _DATE: "\\d{1,2}[\\s-]+[A-Za-z]{3,9}[\\s-]+\\d{4}",
     // "01 May 2026"
@@ -572,10 +576,11 @@ var BankStatementParser = (() => {
 
   // src/core/parsers/dbs.js
   var ParserDbs = {
+    VERSION: "1.1.0",
     BANK_NAME: "DBS",
     _DATE: "\\d{1,2}-[A-Za-z]{3}-\\d{2,4}",
     // "04-May-26" or "01-May-2026"
-    _AMOUNT: /^[\d,]+\.\d{2}$/,
+    _AMOUNT: /^-?[\d,]+\.\d{2}$/,
     detect: function(text) {
       return /DBS\s*Bank/i.test(text) && /Account Statement/i.test(text) && /Balance Brought Forward|Withdrawal\s+Deposit\s+Balance/i.test(text);
     },
@@ -585,6 +590,14 @@ var BankStatementParser = (() => {
     parseSection: function(section, text = section) {
       const accountNumber = this._extractAccountNumber(text);
       const period2 = this._extractStatementPeriod(text);
+      for (const line of text.split("\n")) {
+        if (!/^\d{1,2}-[a-z]{3}-\d{2,4}\s+to\s+/i.test(line.trim())) continue;
+        const page = this._extractStatementPeriod(line);
+        const id = this._extractAccountNumber(line);
+        if (+page.start !== +period2.start || +page.end !== +period2.end || id && id !== accountNumber) {
+          throw new Error("Inconsistent DBS page identity.");
+        }
+      }
       const res = this._extractTransactions(section);
       let closingBalance = null;
       for (let i = res.transactions.length - 1; i >= 0; i--) {
@@ -593,7 +606,7 @@ var BankStatementParser = (() => {
           break;
         }
       }
-      const carried = section.match(/(?:Balance Carried Forward|Closing Balance)\s+([\d,]+\.\d{2})/i);
+      const carried = section.match(/(?:Balance Carried Forward|Closing Balance)\s+(-?[\d,]+\.\d{2})/i);
       if (carried) closingBalance = toNumber(carried[1]);
       let openingBalance = res.openingBalance;
       if (openingBalance === null && res.transactions.length) {
@@ -677,6 +690,7 @@ var BankStatementParser = (() => {
       return String(text).split("\n").filter(function(raw) {
         const line = raw.trim();
         if (finished) return false;
+        if (/^\d{1,2}-[a-z]{3}-\d{2,4}\s+to\s+\d{1,2}-[a-z]{3}-\d{2,4}(?:\s+Account\s+No[.:：]*\s*[\d-]+)?\s*$/i.test(line)) return false;
         if (/^Total(?:\s+[\d,]+\.\d{2}(?:\s|$)|\s*$)/i.test(line) || /\bBalance Carried Forward\b/i.test(line)) {
           finished = true;
           return false;
@@ -730,15 +744,18 @@ var BankStatementParser = (() => {
       const entries = [];
       lines.forEach(function(line) {
         if (/Balance Brought Forward/i.test(line)) {
-          const m = line.match(/([\d,]+\.\d{2})/);
-          if (m) openingBalance = self._toNumber(m[1]);
+          const m = line.match(/Balance Brought Forward\s+(-?[\d,]+\.\d{2})/i);
+          if (m && openingBalance === null) openingBalance = self._toNumber(m[1]);
+          else if (openingBalance !== null && (!m || self._toNumber(m[1]) !== (balances.length ? balances[balances.length - 1] : openingBalance))) {
+            throw new Error("DBS page opening does not match preceding balance.");
+          }
           return;
         }
         const two = line.match(twoDateRe);
         if (two) {
-          const amts = two[3].match(/[\d,]+\.\d{2}/g) || [];
+          const amts = two[3].match(/-?[\d,]+\.\d{2}/g) || [];
           const balance = amts.length ? self._toNumber(amts[amts.length - 1]) : null;
-          const desc = two[3].replace(/[\d,]+\.\d{2}/g, " ").replace(/\s+/g, " ").trim();
+          const desc = two[3].replace(/-?[\d,]+\.\d{2}/g, " ").replace(/\s+/g, " ").trim();
           entries.push({
             date: self._parseDate(two[1]),
             descTokens: [desc],
@@ -852,6 +869,7 @@ var BankStatementParser = (() => {
     return date >= start && date <= end ? date : null;
   }
   var ParserUob = {
+    VERSION: "1.1.0",
     BANK_NAME: "UOB",
     detect(text) {
       const compact = compactHeading(text);
@@ -949,6 +967,9 @@ var BankStatementParser = (() => {
         transactions,
         statementTotals
       };
+      if (!transactions.length && !invalid && accountNumber && start && end && start <= end && openingBalance !== null && openingBalance === closingBalance && (statementTotals == null ? void 0 : statementTotals.debit) === 0 && statementTotals.credit === 0) {
+        statement.noActivity = true;
+      }
       statement.balanceCheck = validateStatementBalance(statement);
       return statement;
     },
@@ -981,6 +1002,7 @@ var BankStatementParser = (() => {
     return date;
   }
   var ParserOcbc = {
+    VERSION: "1.0.0",
     BANK_NAME: "OCBC",
     detect(text) {
       const compact = compactHeading(text);
