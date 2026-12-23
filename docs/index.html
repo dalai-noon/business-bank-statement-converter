@@ -89,75 +89,115 @@
   ]
 }
 </script>
+<style id="palette">
+:root{
+  color-scheme:light dark;
+  --page:light-dark(#f3f6f5,#121b1b);
+  --surface:light-dark(#fff,#1b2828);
+  --text:light-dark(#153535,#e1f0ed);
+  --muted:light-dark(#456161,#abc4bf);
+  --line:light-dark(#cadcd6,#3c5450);
+  --border:light-dark(#658e85,#719991);
+  --accent:light-dark(#006854,#95dfcc);
+  --accent-soft:light-dark(#e5f5ee,#293e3a);
+  --button:light-dark(#006854,#95dfcc);
+  --button-hover:light-dark(#00483b,#bcf3e5);
+  --button-text:light-dark(#fff,#12332c);
+  --disabled:light-dark(#e9efed,#2d3e3b);
+  --pass:light-dark(#d5f1df,#223e30);
+  --pass-text:light-dark(#14523b,#b2ebc6);
+  --fail:light-dark(#ffe8d9,#472b20);
+  --fail-text:light-dark(#823519,#ffd1ba);
+  --notice:light-dark(#fff6df,#382d19);
+  --notice-text:light-dark(#543b13,#f5dfae);
+  --notice-border:light-dark(#bc8122,#deaf62);
+  --table-title:light-dark(#204846,#304a46);
+  --sponsor:light-dark(#b3376f,#f2a5cb);
+}
+:root[data-appearance="light"]{color-scheme:light}
+:root[data-appearance="dark"]{color-scheme:dark}
+body{background:var(--page);color:var(--text)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#appearance-bar{box-sizing:border-box;flex:none;width:min(1060px,92%);margin:0 auto;min-height:56px;display:flex;align-items:center;justify-content:flex-end;gap:8px;color:var(--muted);font:600 14px system-ui,sans-serif}
+#appearance{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;min-height:36px;padding:4px 8px;font:inherit;cursor:pointer}
+</style>
 <style>
 html,body{margin:0;height:100%}
-body{display:flex;flex-direction:column;background:#f3f6f5}
-iframe{border:0;width:100%;flex:0 0 calc(100% - 52px - env(safe-area-inset-bottom,0px))}
-#guide{width:min(860px,92%);margin:0 auto 3rem;color:#153535;font:16px/1.55 system-ui,sans-serif}
+body{display:flex;flex-direction:column;background:var(--page)}
+iframe{border:0;width:100%;flex:0 0 calc(100% - 56px - env(safe-area-inset-bottom,0px))}
+#guide{width:min(860px,92%);margin:0 auto 3rem;color:var(--text);font:16px/1.55 system-ui,sans-serif}
 #guide h2{line-height:1.25;margin:1.5em 0 .6em}
 #guide li{margin:.5em 0}
-#guide details{border-top:1px solid #cadcd6}
-#guide summary{cursor:pointer;color:#17594f;font-weight:650;padding:1em 0}
+#guide details{border-top:1px solid var(--line)}
+#guide summary{cursor:pointer;color:var(--accent);font-weight:650;padding:1em 0}
 #guide p{margin:0 0 1em}
 </style>
 <style id="links-style">
-#links{display:flex;align-items:center;justify-content:center;gap:clamp(14px,4vw,36px);flex-wrap:wrap;background:white;border-top:1px solid #d6e4df;padding:6px 8px calc(6px + env(safe-area-inset-bottom));font:600 14px system-ui,sans-serif}
-#links a{display:inline-flex;align-items:center;gap:7px;padding:10px 4px;text-decoration:none;color:#17594f}
+#links{display:flex;align-items:center;justify-content:center;gap:clamp(14px,4vw,36px);flex-wrap:wrap;background:var(--surface);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));font:600 14px system-ui,sans-serif}
+#links a{display:inline-flex;align-items:center;gap:7px;padding:10px 4px;text-decoration:none;color:var(--accent)}
 #links a:hover,#links a:focus-visible{text-decoration:underline;text-underline-offset:4px}
-#links svg{color:#b3376f}
+#links svg{color:var(--sponsor)}
 </style>
 </head>
 <body>
+<div id="appearance-bar">
+<label for="appearance">Appearance</label>
+<select id="appearance">
+<option value="system">System</option>
+<option value="light">Light</option>
+<option value="dark">Dark</option>
+</select>
+</div>
 <template id="converter">
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#f3f6f5;color:#153535;font:16px/1.5 system-ui,sans-serif}
-main{width:min(1060px,92%);margin:5vh auto}
-header,.tools,#checks{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header{justify-content:space-between;font-weight:650;color:#27645d}
-h1{font-size:clamp(32px,5vw,56px);line-height:1.1;letter-spacing:-.05em;margin:1em 0 .3em}
-p{color:#456161}
-#drop{background:white;border:2px dashed #81aca3;border-radius:18px;display:grid;justify-items:center;gap:10px;padding:40px 12px;margin-top:30px;text-align:center;cursor:pointer}
-#drop.active,#drop:focus-within,#drop:hover{background:#e5f5ee;border-color:#006854}
+body{margin:0;background:var(--page);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{width:min(1060px,92%);margin:16px auto 5vh}
+#results header,.tools,#checks{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#results header{justify-content:space-between;font-weight:650;color:var(--accent)}
+h1{font-size:clamp(32px,5vw,56px);line-height:1.1;letter-spacing:-.05em;text-wrap:balance;margin:0 0 .3em}
+p{color:var(--muted)}
+#drop{background:var(--surface);border:2px dashed var(--border);border-radius:18px;display:grid;justify-items:center;gap:10px;padding:40px 12px;margin-top:30px;text-align:center;cursor:pointer}
+#drop.active,#drop:focus-within,#drop:hover{background:var(--accent-soft);border-color:var(--accent)}
+#drop svg{color:var(--accent)}
 #drop strong{font-size:22px}
 #file{position:absolute;width:1px;height:1px;opacity:0}
-button,.button,select{background:#006854;color:white;border:0;border-radius:9px;padding:12px 18px;font:600 15px system-ui;cursor:pointer}
-button:hover,.button:hover{background:#00483b}
-select{background:white;color:inherit;border:1px solid #cadcd6}
+button,.button,select{background:var(--button);color:var(--button-text);border:0;border-radius:9px;padding:12px 18px;font:600 15px system-ui;cursor:pointer}
+button:hover,.button:hover{background:var(--button-hover)}
+select{background:var(--surface);color:inherit;border:1px solid var(--line)}
+#drop:has(#file:focus-visible){outline:2px solid var(--accent);outline-offset:3px}
 button:disabled{opacity:.45;cursor:default}
-#checks span{background:#d5f1df;color:#14523b;border-radius:10px;padding:10px 14px}
-#checks .fail{background:#ffe8d9;color:#823519}
+#checks span{background:var(--pass);color:var(--pass-text);border-radius:10px;padding:10px 14px}
+#checks .fail{background:var(--fail);color:var(--fail-text)}
 .tools{margin:24px 0 14px}
 .tools label{margin-right:auto}
-.scroll{overflow:auto;max-height:55vh;border-radius:12px;background:white}
+.scroll{overflow:auto;max-height:55vh;border-radius:12px;background:var(--surface)}
 table{min-width:max-content;border-spacing:0;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
-td,th{padding:12px;text-align:right;white-space:nowrap;border-bottom:1px solid #e6efec}
-th{position:sticky;top:0;background:#204846;color:white}
+td,th{padding:12px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{position:sticky;top:0;background:var(--table-title);color:white}
 td:nth-child(-n+3),th:nth-child(-n+3){text-align:left}
 td:nth-child(3){width:32ch;min-width:200px;max-width:32ch;overflow:hidden;text-overflow:ellipsis}
-#csv,#reset{background:white;color:#006854;border:1px solid #81aca3}
+#csv,#reset{background:var(--surface);color:var(--accent);border:1px solid var(--border)}
 #summary{font-weight:650}
 #reset{padding:8px 14px}
 #steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:0;list-style:none;counter-reset:step;margin:24px 0}
-#steps li{counter-increment:step;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;color:#456161;font-size:15px}
-#steps li::before{content:counter(step);grid-row:span 2;border-radius:50%;background:#d4ebe3;color:#165747;width:30px;height:30px;text-align:center;line-height:30px;font-weight:700}
-#steps strong{color:#153535;font-size:16px}
-#notice{background:#fff6df;border-left:4px solid #bc8122;border-radius:5px;padding:14px 18px;margin:20px 0;color:#543b13;font-size:15px}
+#steps li{counter-increment:step;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;color:var(--muted);font-size:15px}
+#steps li::before{content:counter(step);grid-row:span 2;border-radius:50%;background:var(--accent-soft);color:var(--accent);width:30px;height:30px;text-align:center;line-height:30px;font-weight:700}
+#steps strong{color:var(--text);font-size:16px}
+#notice{background:var(--notice);border-left:4px solid var(--notice-border);border-radius:5px;padding:14px 18px;margin:20px 0;color:var(--notice-text);font-size:15px}
 #notice p{color:inherit;margin:5px 0 0}
 @media(max-width:740px){
   #steps{grid-template-columns:1fr;gap:14px}
-  main{margin:22px auto}
-  h1{margin-top:24px}
+  main{margin:12px auto 22px}
   #drop{padding:20px 12px;margin-top:18px}
 }
 #agreement{display:flex;align-items:flex-start;gap:10px;font-weight:600;cursor:pointer}
-#consent{flex:0 0 auto;width:20px;height:20px;accent-color:#006854;margin:2px 0}
-#drop[aria-disabled="true"]{cursor:not-allowed;background:#f4f6f6;border-color:#9cafad}
-#drop[aria-disabled="true"] .button{background:#566e6c;cursor:not-allowed}
+#consent{flex:0 0 auto;width:20px;height:20px;accent-color:var(--accent);margin:2px 0}
+#drop[aria-disabled="true"]{cursor:not-allowed;background:var(--disabled);border-color:var(--border)}
+#drop[aria-disabled="true"] .button{background:var(--surface);color:var(--muted);cursor:not-allowed}
 #status:empty{display:none}
 </style>
 <main>
-<header><span>Business bank statements</span><span>Singapore</span></header>
 <h1>Singapore Business Bank Statement Converter</h1>
 <p>Supports ANEXT, DBS, OCBC and UOB. Your PDF stays in your browser.</p>
 <ol id="steps" aria-label="How to convert your statement">
@@ -174,7 +214,7 @@ The parser can miss or misread transactions even when the balance check passes. 
 <label id="agreement"><input id="consent" type="checkbox" required aria-describedby="notice"><span>I have read and agree to the Disclaimer and Terms of Use, including the indemnity clause.</span></label>
 
 <label id="drop" aria-disabled="true">
-<svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="#006854" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M7 28v9h30v-9M22 29V6M12 16 22 6 32 16"/></svg>
+<svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M7 28v9h30v-9M22 29V6M12 16 22 6 32 16"/></svg>
 <strong>Drop a statement PDF here</strong>
 <span class="button">Choose PDF</span><input id="file" type="file" disabled aria-describedby="notice" accept=".pdf,application/pdf">
 </label>
@@ -352,22 +392,63 @@ $('excel').onclick = () => {
 // The hosted converter gets its own opaque origin. The surrounding page
 // cannot read the selected file, transaction table or generated downloads.
 const template = document.getElementById('converter');
+const palette = document.getElementById('palette').outerHTML;
+
+function setupAppearance() {
+  const control = document.getElementById('appearance');
+  const key = 'statement-converter-appearance';
+  let preference = 'system';
+  try {
+    const stored = localStorage.getItem(key);
+    if (stored === 'light' || stored === 'dark') preference = stored;
+  } catch {
+    // The selector still works when browser storage is unavailable.
+  }
+  control.value = preference;
+  document.documentElement.dataset.appearance = preference;
+  control.addEventListener('change', () => {
+    document.documentElement.dataset.appearance = control.value;
+    try {
+      localStorage.setItem(key, control.value);
+    } catch {
+      // Keep the selected appearance for this page.
+    }
+  });
+}
+function receiveAppearance() {
+  window.addEventListener('message', event => {
+    if (event.source === window.parent && ['system', 'light', 'dark'].includes(event.data)) {
+      document.documentElement.dataset.appearance = event.data;
+    }
+  });
+}
+
 if (location.protocol === 'file:') {
-  const local = template.innerHTML;
+  const local = palette + document.getElementById('appearance-bar').outerHTML +
+    '<script>(' + setupAppearance.toString() + ')();<\/script>' + template.innerHTML;
   document.open();
   document.write('<!doctype html><title>Singapore Business Bank Statement Converter</title>' + local);
   document.close();
 } else {
+  setupAppearance();
   const frame = document.createElement('iframe');
+  function syncAppearance() {
+    // An opaque-origin frame requires a wildcard target. Only the theme is sent.
+    frame.contentWindow.postMessage(document.documentElement.dataset.appearance, '*');
+  }
+  frame.addEventListener('load', syncAppearance);
+  document.getElementById('appearance').addEventListener('change', syncAppearance);
   frame.title = 'Singapore Business Bank Statement Converter';
   frame.setAttribute('sandbox', 'allow-scripts allow-downloads');
   const policy = "default-src 'none'; script-src 'unsafe-inline' " + new URL('browser-bundle.js', location.href).href +
     " https://cdn.sheetjs.com https://cdn.jsdelivr.net;" +
     " style-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'";
-  frame.srcdoc = '<!doctype html><html lang="en"><meta charset="utf-8">' +
+  frame.srcdoc = '<!doctype html><html lang="en" data-appearance="' +
+    document.documentElement.dataset.appearance + '"><meta charset="utf-8">' +
     '<meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
-    '<title>Singapore Business Bank Statement Converter</title>' + template.innerHTML + '</html>';
-  document.body.prepend(frame);
+    '<title>Singapore Business Bank Statement Converter</title>' + palette +
+    '<script>(' + receiveAppearance.toString() + ')();<\/script>' + template.innerHTML + '</html>';
+  document.getElementById('appearance-bar').after(frame);
 }
 </script>
 <nav id="links" aria-label="Project links">
