@@ -1,3 +1,5 @@
+import { balanceField, balanceToken, closingField, readBalance } from '../utils/balance.js';
+import { bankLayouts } from '../layouts.js';
 import { parseOne, parseMany } from '../parse.js';
 import { validateStatementBalance } from '../balanceCheck.js';
 import { parseDate, toNumber, primarySection } from '../utils/normalize.js';
@@ -64,13 +66,44 @@ function withoutPeriodHeaders(section, fullText) {
   return result.join('\n');
 }
 
+const openingField = new RegExp('Opening Balance\\s+' + balanceField + '(?=\\s|$)', 'i');
+const broughtForward = new RegExp('Balance Brought Forward\\s+' + balanceField + '(?=\\s|$)', 'i');
+const amountToken = { test: value => value === '-' || balanceToken.test(value) };
+
+function movement(value) {
+  if (!value || value === '-') return null;
+  if (!/^[\d,]+\.\d{2}$/.test(value)) throw new Error('Invalid ANEXT movement.');
+  return toNumber(value);
+}
+
+const layouts = bankLayouts({
+  id: 'daily-balance',
+  matches: section => /Account Summary|Daily\s+Balance|Total Debit|Total Credit/i.test(section),
+  parse: (section, parser) => parser._extractNewFormat(section)
+}, {
+  id: 'running-balance',
+  matches: section => /Opening Balance|Balance Brought Forward|Debit\s+Credit\s+Balance\b/i.test(section) ||
+    /(?:-|\d[\d,]*\.\d{2})\s+(?:-|\d[\d,]*\.\d{2})\s+\d[\d,]*\.\d{2}\s*$/m.test(section),
+  parse(section, parser) {
+    const result = parser._extractTransactions(section);
+    for (let i = result.transactions.length - 1; i >= 0; i--) {
+      if (result.transactions[i].balance !== null) {
+        result.closingBalance = result.transactions[i].balance;
+        break;
+      }
+    }
+    return result;
+  }
+});
+
 export const ParserAnext = {
 
-  VERSION: '1.0.0',
+  layouts,
+  VERSION: '1.1.0',
   BANK_NAME: 'ANEXT',
 
   _DATE: '\\d{1,2}[\\s-]+[A-Za-z]{3,9}[\\s-]+\\d{4}', // "01 May 2026"
-  _AMOUNT: /^(-|[\d,]+\.\d{2})$/,
+  _AMOUNT: amountToken,
 
   detect: function (text) {
     return /ANEXT/i.test(text) && /Account Statement/i.test(text) && /Balance Brought Forward|Account Summary|Daily\s+Balance|Opening Balance/i.test(text);
@@ -83,26 +116,14 @@ export const ParserAnext = {
   parseSection: function (section, text = section) {
     const accountNumber = this._extractAccountNumber(text);
     const period = this._extractStatementPeriod(text);
-    section = withoutPeriodHeaders(section, text);
+    section = withoutPeriodHeaders(section, text)
+      .replace(/(\d\.\d{2})[ \t]+DR(?=[ \t]*\r?$)/gim, '$1DR');
 
-    // NEW layout (2026+) has an "Account Summary" block and a "Daily Balance"
-    // column with amounts split one-per-line; the OLDER layout has a per-row
-    // Balance column. Route to the matching extractor.
-    const isNew = /Account Summary|Daily\s+Balance|Total Debit|Total Credit/i.test(section);
-    const res = isNew ? this._extractNewFormat(section) : this._extractTransactions(section);
+    const res = layouts.parse(section, this);
+    let closingBalance = res.closingBalance ?? null;
 
-    // Closing balance: new layout takes it from the Account Summary; old
-    // layout uses the last transaction's running balance.
-    let closingBalance = (res.closingBalance !== undefined && res.closingBalance !== null)
-      ? res.closingBalance : null;
-    if (!isNew && closingBalance === null) {
-      for (let i = res.transactions.length - 1; i >= 0; i--) {
-        if (res.transactions[i].balance !== null) { closingBalance = res.transactions[i].balance; break; }
-      }
-    }
-
-    const carried = section.match(/(?:Balance Carried Forward|Closing Balance)\s+([\d,]+\.\d{2})/i);
-    if (carried) closingBalance = toNumber(carried[1]);
+    const carried = section.match(closingField);
+    if (carried) closingBalance = readBalance(carried[1]);
 
     // Opening fallback (old layout): if "Balance Brought Forward" wasn't
     // captured, derive it from the first transaction's running balance. The
@@ -145,15 +166,15 @@ export const ParserAnext = {
    */
   _extractNewFormat: function (sectionText) {
     const self = this;
-    const AMT = /^(-|[\d,]+\.\d{2})$/;
+    const AMT = amountToken;
     const dateHead = new RegExp('^(' + this._DATE + ')\\s+(.*)$');
 
     let openingBalance = null, closingBalance = null;
     const statementTotals = { debit: null, credit: null, interest: null };
-    const om = sectionText.match(/Opening Balance\s+([\d,]+\.\d{2})/i);
-    if (om) openingBalance = this._toNumber(om[1]);
-    const cm = sectionText.match(/Closing Balance\s+([\d,]+\.\d{2})/i);
-    if (cm) closingBalance = this._toNumber(cm[1]);
+    const om = sectionText.match(openingField);
+    if (om) openingBalance = readBalance(om[1]);
+    const cm = sectionText.match(closingField);
+    if (cm) closingBalance = readBalance(cm[1]);
     const dm = sectionText.match(/Total Debit\s+([\d,]+\.\d{2})/i);
     if (dm) statementTotals.debit = this._toNumber(dm[1]);
     const crm = sectionText.match(/Total Credit\s+([\d,]+\.\d{2})/i);
@@ -185,7 +206,7 @@ export const ParserAnext = {
     function recordBalance(tx, value) {
       if (!tx || value === '-' || value == null) return;
       const key = tx.date?.getTime();
-      const amount = toNumber(value);
+      const amount = readBalance(value);
       if (daily.has(key) && daily.get(key) !== amount) tx.conflict = true;
       daily.set(key, amount);
     }
@@ -236,8 +257,8 @@ export const ParserAnext = {
       return {
         date: t.date,
         description: desc,
-        outgoing: (debit && debit !== '-') ? self._toNumber(debit) : null,
-        incoming: (credit && credit !== '-') ? self._toNumber(credit) : null,
+        outgoing: movement(debit),
+        incoming: movement(credit),
         balance: lastOfDay ? daily.get(day) ?? null : null,
         ...(t.conflict ? { parseWarning: 'Conflicting daily balances' } : {}),
         payerPayee: self._extractCounterparty(desc)
@@ -297,21 +318,21 @@ export const ParserAnext = {
     // Opening balance: the NEW layout labels it "Opening Balance"; the older
     // one "Balance Brought Forward". Take the first match of either.
     let openingBalance = null;
-    const om = s.match(/Opening Balance\s+([\d,]+\.\d{2})/i) ||
-               s.match(/Balance Brought Forward\s+([\d,]+\.\d{2})/i);
-    if (om) openingBalance = this._toNumber(om[1]);
+    const om = s.match(openingField) ||
+               s.match(broughtForward);
+    if (om) openingBalance = readBalance(om[1]);
 
     // Strip the NEW "Account Summary" block + all balance markers so their
     // figures (opening / closing / total debit / total credit / interest) can
     // never leak into the transaction amount stream.
-    s = s.replace(/Balance Carried Forward\s+[\d,]+\.\d{2}/gi, ' ');
+    s = s.replace(new RegExp('Balance Carried Forward\\s+' + balanceField, 'gi'), ' ');
     s = s.replace(/Account Summary/gi, ' ');
     s = s.replace(/of which Interest Earned\s+[\d,]+\.\d{2}/gi, ' ');
-    s = s.replace(/Opening Balance\s+[\d,]+\.\d{2}/gi, ' ');
-    s = s.replace(/Closing Balance\s+[\d,]+\.\d{2}/gi, ' ');
+    s = s.replace(new RegExp('Opening Balance\\s+' + balanceField, 'gi'), ' ');
+    s = s.replace(new RegExp('Closing Balance\\s+' + balanceField, 'gi'), ' ');
     s = s.replace(/Total Debit\s+[\d,]+\.\d{2}/gi, ' ');
     s = s.replace(/Total Credit\s+[\d,]+\.\d{2}/gi, ' ');
-    s = s.replace(new RegExp('(' + this._DATE + '\\s+)?Balance Brought Forward\\s+[\\d,]+\\.\\d{2}', 'gi'), ' ');
+    s = s.replace(new RegExp('(' + this._DATE + '\\s+)?Balance Brought Forward\\s+' + balanceField, 'gi'), ' ');
 
     // Strip per-currency "Total" rows (old layout).
     s = s.replace(/Total\s+[\d,]+\.\d{2}/gi, ' ');
@@ -339,9 +360,9 @@ export const ParserAnext = {
       transactions.push({
         date: date,
         description: desc,
-        outgoing: debit === '-' ? null : this._toNumber(debit),
-        incoming: credit === '-' ? null : this._toNumber(credit),
-        balance: this._toNumber(balance),
+        outgoing: movement(debit),
+        incoming: movement(credit),
+        balance: balance === '-' ? null : readBalance(balance),
         payerPayee: this._extractCounterparty(desc)
       });
     }

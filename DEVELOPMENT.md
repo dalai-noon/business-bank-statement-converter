@@ -116,3 +116,45 @@ through the same checks. Apps Script deployment remains separate.
 Blank movement columns require PDF column positions. Plain text alone cannot
 prove the missing side. UOB periods with verified zero movement retain the
 opening and closing balances in Excel Summary without synthetic transactions.
+
+### Layout selection
+
+Bank detection and currency splitting precede layout selection. Each parser
+owns its layouts. The first handler is the current default and wins overlapping
+matches. An alternative needs positive evidence. Conflicting alternatives
+stop parsing. An exception or a failed balance check never triggers a retry
+with a different handler.
+
+| Bank | Default | Alternative | Selection unit |
+| --- | --- | --- | --- |
+| ANEXT | Daily balance | Running balance | Currency section |
+| DBS | Combined dates and amounts | Split balance and detail | Individual row, including mixed tables |
+| OCBC | Business Growth | Compact or wrapped headings | Statement |
+| UOB | SGD transactions | Compact headings | Statement |
+
+Use the parser's `layouts.current`, `layouts.ids` and `layouts.identify(input)`
+for diagnostics. Pass the selection unit in the last column. Compact headings
+are extraction variants of the same bank table. A historical format needs
+its own signature and handler. Preserve shared validation, transaction IDs
+and signed balances. Never infer a layout from a date alone.
+
+For each addition, register tests for current and historical examples,
+overlapping markers, and damaged current input. Run the release check with
+`COMPATIBILITY_BASE` set to the full commit hash of the baseline. The gate
+runs the candidate suite and replays the baseline tests unchanged against
+the candidate implementation. Keep each test file self-contained with
+synthetic data and imports relative to the project root or its sibling
+directories. GitHub supplies the base on pushes and pull requests. Manual
+dispatch uses the parent commit.
+
+### Signed balances
+
+All four banks share the balance grammar in `src/core/utils/balance.js`.
+Balance fields support a leading minus (ASCII or Unicode), parentheses, a DR
+suffix or a trailing minus. Withdrawal, deposit and gross movement columns
+remain unsigned. ANEXT uses a standalone dash as an empty movement field.
+A verified inactive UOB period can carry an overdraft without any movement.
+
+The required signed balance suite checks entry into overdraft, overnight and
+month-end carry, repayment, sign preservation in CSV, stable transaction IDs
+and rejection of contradictory balances. Run it for every additional layout.

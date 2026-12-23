@@ -12,6 +12,13 @@ function dbsTotal(parts, edges) {
 }
 
 function uobTotal(parts, edges) {
+  // Some PDFs draw DR separately to the right of an aligned balance.
+  if (edges && parts.length >= 3 && /^DR$/i.test(parts[parts.length - 1].text)) {
+    const closing = parts[parts.length - 2];
+    if (aligned(closing, edges[2])) {
+      parts = [...parts.slice(0, -2), { ...closing, text: closing.text + ' DR' }];
+    }
+  }
   if (edges && parts.length === 2 && /^Total$/i.test(parts[0].text) &&
       aligned(parts[1], edges[2]) && !aligned(parts[1], edges[0]) && !aligned(parts[1], edges[1])) {
     return 'Total 0.00 0.00 ' + parts[1].text;

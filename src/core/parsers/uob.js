@@ -1,3 +1,5 @@
+import { balanceField, magnitude, readBalance } from '../utils/balance.js';
+import { tableLayouts } from '../layouts.js';
 import { parseOne, parseMany } from '../parse.js';
 import { validateStatementBalance } from '../balanceCheck.js';
 import { parseDate, toNumber, headingNormalizer, compactHeading } from '../utils/normalize.js';
@@ -8,10 +10,10 @@ const normalizeHeadings = headingNormalizer([
 
 const heading = /^Date Description Withdrawals Deposits Balance$/i;
 const details = /^Account Transaction Details$/i;
-const amount = String.raw`((?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})`;
-const opening = new RegExp('^\\d{1,2} [a-z]{3} Balance B/F ' + amount + '$', 'i');
-const transaction = new RegExp('^(\\d{1,2} [a-z]{3}) (.+) ' + amount + ' ' + amount + '$', 'i');
-const totals = new RegExp('^Total ' + [amount, amount, amount].join(' ') + '$', 'i');
+const amount = '(' + magnitude + ')';
+const opening = new RegExp('^\\d{1,2} [a-z]{3} Balance B/F ' + balanceField + '$', 'i');
+const transaction = new RegExp('^(\\d{1,2} [a-z]{3}) (.+) ' + amount + ' ' + balanceField + '$', 'i');
+const totals = new RegExp('^Total ' + [amount, amount, balanceField].join(' ') + '$', 'i');
 
 function statementDate(value, start, end) {
   if (!start || !end) return null;
@@ -21,8 +23,11 @@ function statementDate(value, start, end) {
   return date >= start && date <= end ? date : null;
 }
 
+const layouts = tableLayouts('sgd-transactions', heading, normalizeHeadings);
+
 export const ParserUob = {
-  VERSION: '1.1.0',
+  layouts,
+  VERSION: '1.2.0',
   BANK_NAME: 'UOB',
 
   detect(text) {
@@ -38,7 +43,10 @@ export const ParserUob = {
   },
 
   parse(text) {
-    text = normalizeHeadings(text);
+    return layouts.parse(text, this);
+  },
+
+  _parseTable(text) {
     const lines = text.split(/\r?\n/).map(line => line.trim().replace(/\s+/g, ' ')).filter(Boolean);
     const period = lines.join(' ').match(/\bPeriod\s*:?\s*(\d{1,2} [a-z]{3} \d{4}) to (\d{1,2} [a-z]{3} \d{4})/i);
     const start = period && parseDate(period[1]);
@@ -74,8 +82,8 @@ export const ParserUob = {
       }
       const first = line.match(opening);
       if (first) {
-        if (previous !== null && previous !== toNumber(first[1])) invalid = true;
-        previous = toNumber(first[1]);
+        if (previous !== null && previous !== readBalance(first[1])) invalid = true;
+        previous = readBalance(first[1]);
         if (openingBalance === null) openingBalance = previous;
         continue;
       }
@@ -83,7 +91,7 @@ export const ParserUob = {
       if (summary) {
         if (statementTotals) invalid = true;
         statementTotals = { debit: toNumber(summary[1]), credit: toNumber(summary[2]) };
-        closingBalance = toNumber(summary[3]);
+        closingBalance = readBalance(summary[3]);
         state = 'overview';
         continue;
       }
@@ -91,7 +99,7 @@ export const ParserUob = {
       if (match) {
         const date = statementDate(match[1], start, end);
         const printedAmount = toNumber(match[3]);
-        const balance = toNumber(match[4]);
+        const balance = readBalance(match[4]);
         const delta = Math.round((balance - previous) * 100);
         const row = {
           date, description: match[2], payerPayee: '', balance, printedAmount,

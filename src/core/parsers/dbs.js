@@ -1,3 +1,5 @@
+import { balanceField, balanceToken, closingField, readBalance } from '../utils/balance.js';
+import { bankLayouts } from '../layouts.js';
 import { parseOne, parseMany } from '../parse.js';
 import { validateStatementBalance } from '../balanceCheck.js';
 import { parseDate, toNumber, primarySection } from '../utils/normalize.js';
@@ -40,13 +42,65 @@ import { parseDate, toNumber, primarySection } from '../utils/normalize.js';
  * -----------------------------------------------------------------------
  */
 
+// DBS extraction can mix combined and split rows within one table.
+const dateToken = '\\d{1,2}-[A-Za-z]{3}-\\d{2,4}';
+const combined = new RegExp('^(' + dateToken + ')\\s+(' + dateToken + ')\\s+(.*)$');
+const split = new RegExp('^(' + dateToken + ')\\s+(.*)$');
+const ending = new RegExp('(?:^|\\s)' + balanceField + '$', 'i');
+const broughtForward = new RegExp('Balance Brought Forward\\s+' + balanceField + '(?=\\s|$)', 'i');
+function printedMovement(detail) {
+  const printed = detail.match(ending);
+  if (printed && !/^[\d,]+\.\d{2}$/.test(printed[1])) {
+    throw new Error('Signed DBS movement in unsigned column.');
+  }
+  return printed;
+}
+
+const layouts = bankLayouts({
+  id: 'combined-row',
+  matches: line => combined.test(line),
+  parse(line, parser, entries, balances) {
+    const row = line.match(combined);
+    if (!row) return false;
+    const last = row[3].match(ending);
+    const detail = last ? row[3].slice(0, last.index).trim() : row[3];
+    const printed = printedMovement(detail);
+    entries.push({
+      date: parser._parseDate(row[1]),
+      descTokens: [printed ? detail.slice(0, printed.index).trim() : detail],
+      printedAmount: printed ? parser._toNumber(printed[1]) : null
+    });
+    if (last) balances.push(readBalance(last[1]));
+    return true;
+  }
+}, {
+  id: 'split-row',
+  matches: line => split.test(line),
+  parse(line, parser, entries, balances) {
+    const [, date, body] = line.match(split);
+    const rest = body.trim();
+    if (parser._AMOUNT.test(rest)) {
+      balances.push(readBalance(rest));
+    } else {
+      const printed = printedMovement(rest);
+      entries.push({
+        date: parser._parseDate(date),
+        descTokens: [(printed ? rest.slice(0, printed.index) : rest).replace(/\s+/g, ' ').trim()],
+        printedAmount: printed ? parser._toNumber(printed[1]) : null
+      });
+    }
+    return true;
+  }
+});
+
 export const ParserDbs = {
 
-  VERSION: '1.1.0',
+  layouts,
+  VERSION: '1.2.0',
   BANK_NAME: 'DBS',
 
-  _DATE: '\\d{1,2}-[A-Za-z]{3}-\\d{2,4}',   // "04-May-26" or "01-May-2026"
-  _AMOUNT: /^-?[\d,]+\.\d{2}$/,
+  _DATE: dateToken,   // "04-May-26" or "01-May-2026"
+  _AMOUNT: balanceToken,
 
   detect: function (text) {
     return /DBS\s*Bank/i.test(text) && /Account Statement/i.test(text) && /Balance Brought Forward|Withdrawal\s+Deposit\s+Balance/i.test(text);
@@ -74,8 +128,8 @@ export const ParserDbs = {
       if (res.transactions[i].balance !== null) { closingBalance = res.transactions[i].balance; break; }
     }
 
-    const carried = section.match(/(?:Balance Carried Forward|Closing Balance)\s+(-?[\d,]+\.\d{2})/i);
-    if (carried) closingBalance = toNumber(carried[1]);
+    const carried = section.match(closingField);
+    if (carried) closingBalance = readBalance(carried[1]);
 
     // Opening balance fallback (if "Balance Brought Forward" wasn't captured):
     // derive from the first transaction's running balance.
@@ -198,9 +252,6 @@ export const ParserDbs = {
   _extractTransactions: function (sectionText) {
     sectionText = this._cleanTransactionSection(sectionText);
     const self = this;
-    const dateRe = new RegExp('^(' + this._DATE + ')\\s+(.*)$');
-    const twoDateRe = new RegExp('^(' + this._DATE + ')\\s+(' + this._DATE + ')\\s+(.*)$');
-
     const lines = sectionText.split('\n').map(function (l) { return self._stripInline(l.trim()); })
       .filter(function (l) { return l.length > 0; })
       .filter(function (l) {
@@ -214,47 +265,15 @@ export const ParserDbs = {
 
     lines.forEach(function (line) {
       if (/Balance Brought Forward/i.test(line)) {
-        const m = line.match(/Balance Brought Forward\s+(-?[\d,]+\.\d{2})/i);
-        if (m && openingBalance === null) openingBalance = self._toNumber(m[1]);
-        else if (openingBalance !== null && (!m || self._toNumber(m[1]) !==
+        const m = line.match(broughtForward);
+        if (m && openingBalance === null) openingBalance = readBalance(m[1]);
+        else if (openingBalance !== null && (!m || readBalance(m[1]) !==
             (balances.length ? balances[balances.length - 1] : openingBalance))) {
           throw new Error('DBS page opening does not match preceding balance.');
         }
         return;
       }
-      const two = line.match(twoDateRe);
-      if (two) {
-        // Combined line: txnDate valueDate details <amount> <balance>
-        const amts = (two[3].match(/-?[\d,]+\.\d{2}/g) || []);
-        const balance = amts.length ? self._toNumber(amts[amts.length - 1]) : null;
-        const desc = two[3].replace(/-?[\d,]+\.\d{2}/g, ' ').replace(/\s+/g, ' ').trim();
-        entries.push({
-          date: self._parseDate(two[1]),
-          descTokens: [desc],
-          printedAmount: amts.length > 1 ? self._toNumber(amts[amts.length - 2]) : null
-        });
-        if (balance !== null) balances.push(balance);
-        return;
-      }
-
-      const one = line.match(dateRe);
-      if (one) {
-        const rest = one[2].trim();
-        if (self._AMOUNT.test(rest)) {           // balance-only line
-          balances.push(self._toNumber(rest));
-          return;
-        }
-        // Detail line: date + text + trailing amount (amount ignored; the
-        // running balance drives amount/direction).
-        const printed = rest.match(/([\d,]+\.\d{2})\s*$/);
-        const desc = rest.replace(/[\d,]+\.\d{2}\s*$/, '').replace(/\s+/g, ' ').trim();
-        entries.push({
-          date: self._parseDate(one[1]),
-          descTokens: [desc],
-          printedAmount: printed ? self._toNumber(printed[1]) : null
-        });
-        return;
-      }
+      if (layouts.parse(line, self, entries, balances)) return;
 
       // Continuation line -- append to the current transaction's description.
       if (entries.length) entries[entries.length - 1].descTokens.push(line);

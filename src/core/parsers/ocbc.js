@@ -1,3 +1,5 @@
+import { balanceField, magnitude, readBalance } from '../utils/balance.js';
+import { tableLayouts } from '../layouts.js';
 import { parseOne, parseMany } from '../parse.js';
 import { validateStatementBalance } from '../balanceCheck.js';
 import { parseDate, toNumber, headingNormalizer, compactHeading } from '../utils/normalize.js';
@@ -10,11 +12,11 @@ const normalizeHeadings = headingNormalizer([
 const period = /^Business Growth Account (\d{1,2} [a-z]{3} \d{4}) to (\d{1,2} [a-z]{3} \d{4})$/i;
 const account = /^Account No\.? *:? *(\d{12})$/i;
 const heading = /^Date Date Description Cheque Withdrawal Deposit Balance$/i;
-const money = '((?:\\d{1,3}(?:,\\d{3})+|\\d+)\\.\\d{2})';
-const opening = new RegExp('^Balance B/F ' + money + '$', 'i');
-const closing = new RegExp('^Balance C/F ' + money + '$', 'i');
+const money = '(' + magnitude + ')';
+const opening = new RegExp('^Balance B/F ' + balanceField + '$', 'i');
+const closing = new RegExp('^Balance C/F ' + balanceField + '$', 'i');
 const totals = new RegExp('^Total Withdrawals/Deposits ' + money + ' ' + money + '$', 'i');
-const detail = new RegExp('^(\\d{1,2} [a-z]{3}) \\d{1,2} [a-z]{3} (.+) ' + money + ' ' + money + '$', 'i');
+const detail = new RegExp('^(\\d{1,2} [a-z]{3}) \\d{1,2} [a-z]{3} (.+) ' + money + ' ' + balanceField + '$', 'i');
 
 function checkedDate(value) {
   const date = parseDate(value);
@@ -22,8 +24,17 @@ function checkedDate(value) {
   return date;
 }
 
+function normalizeTable(text) {
+  return normalizeHeadings(text)
+      .replace(/^Business Growth Account[ \t]*\r?\n[ \t]*(?=\d{1,2} [a-z]{3} \d{4} to )/gim, 'Business Growth Account ')
+      .replace(/^Date Date Description Cheque\s+Withdrawal Deposit Balance\s*$/gim, 'Date Date Description Cheque Withdrawal Deposit Balance');
+}
+
+const layouts = tableLayouts('business-growth', heading, normalizeTable);
+
 export const ParserOcbc = {
-  VERSION: '1.0.0',
+  layouts,
+  VERSION: '1.1.0',
   BANK_NAME: 'OCBC',
 
   detect(text) {
@@ -45,9 +56,10 @@ export const ParserOcbc = {
   },
 
   parse(text) {
-    text = normalizeHeadings(text)
-      .replace(/^Business Growth Account[ \t]*\r?\n[ \t]*(?=\d{1,2} [a-z]{3} \d{4} to )/gim, 'Business Growth Account ')
-      .replace(/^Date Date Description Cheque\s+Withdrawal Deposit Balance\s*$/gim, 'Date Date Description Cheque Withdrawal Deposit Balance');
+    return layouts.parse(text, this);
+  },
+
+  _parseTable(text) {
     const transactions = [];
     let start, end, accountNumber, pagePeriod, pageAccount;
     let openingBalance = null, closingBalance = null, statementTotals = null;
@@ -108,12 +120,12 @@ export const ParserOcbc = {
       const first = line.match(opening);
       if (first) {
         if (previous !== null) throw new Error('Duplicate OCBC opening balance.');
-        previous = openingBalance = toNumber(first[1]);
+        previous = openingBalance = readBalance(first[1]);
         continue;
       }
       const last = line.match(closing);
       if (last) {
-        closingBalance = toNumber(last[1]);
+        closingBalance = readBalance(last[1]);
         state = 'summary';
         continue;
       }
@@ -129,7 +141,7 @@ export const ParserOcbc = {
       let date = checkedDate(row[1] + ' ' + start.getFullYear());
       if (date < start) date = checkedDate(row[1] + ' ' + end.getFullYear());
       if (date < start || date > end) throw new Error('OCBC posting outside statement period.');
-      const printedAmount = toNumber(row[3]), balance = toNumber(row[4]);
+      const printedAmount = toNumber(row[3]), balance = readBalance(row[4]);
       const delta = Math.round(balance * 100) - Math.round(previous * 100);
       const tx = { date, description: row[2], payerPayee: '', printedAmount, balance,
         outgoing: delta < 0 ? printedAmount : null, incoming: delta >= 0 ? printedAmount : null };

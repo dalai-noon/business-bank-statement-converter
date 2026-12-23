@@ -64,5 +64,21 @@
     "fixed-width sanitizer preserves money, dates and parsing, bypass is exact",
     "PDF fragments sort by baseline and join adjacent glyphs",
     "both standalone bundles agree with ESM and Drive cleanup survives failure"
+  ],
+  "layout-routing.test.js": [
+    "Current layout wins overlaps and remains the default without retrying failures",
+    "Every bank keeps its default and recognizes only its documented alternatives",
+    "DBS overdraft survives a month boundary and a change of row layout"
+  ],
+  "signed-balances.test.js": [
+    "DBS verifies overdraft entry, carry, repayment and all signed balance notations",
+    "DBS split verifies overdraft entry, carry, repayment and all signed balance notations",
+    "OCBC verifies overdraft entry, carry, repayment and all signed balance notations",
+    "UOB verifies overdraft entry, carry, repayment and all signed balance notations",
+    "ANEXT daily verifies overdraft entry, carry, repayment and all signed balance notations",
+    "ANEXT running verifies overdraft entry, carry, repayment and all signed balance notations",
+    "Balance grammar rejects contradictory signs and movement placeholders",
+    "A signed movement cannot stand in for an unsigned withdrawal",
+    "UOB keeps separately printed DR on an idle overdraft with blank movement totals"
   ]
 }

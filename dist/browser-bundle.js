@@ -68,6 +68,63 @@ var BankStatementParser = (() => {
     validateStatementBalance: () => validateStatementBalance
   });
 
+  // src/core/utils/balance.js
+  var magnitude = "(?:\\d{1,3}(?:,\\d{3})+|\\d+)\\.\\d{2}";
+  var balanceField = "((?:[-\\u2212]" + magnitude + "|\\(" + magnitude + "\\)|" + magnitude + "(?:[ \\t]*DR|-)?))";
+  var balanceToken = new RegExp("^" + balanceField + "$", "i");
+  var closingField = new RegExp("(?:Balance Carried Forward|Closing Balance)\\s+" + balanceField + "(?=\\s|$)", "i");
+  function readBalance(value) {
+    if (!balanceToken.test(value)) throw new Error("Invalid balance format.");
+    const negative = /^[-\u2212(]|(?:DR|-)$/i.test(value);
+    const number = Number(value.replace(/[^\d.]/g, ""));
+    if (!Number.isFinite(number)) throw new Error("Invalid balance amount.");
+    return negative && number ? -number : number;
+  }
+
+  // src/core/layouts.js
+  function bankLayouts(current, ...alternatives) {
+    const handlers = [current, ...alternatives];
+    if (new Set(handlers.map((h) => h.id)).size !== handlers.length) {
+      throw new Error("Duplicate layout identifier.");
+    }
+    handlers.forEach(Object.freeze);
+    function select(input) {
+      if (!alternatives.length || current.matches(input)) return current;
+      const matches = alternatives.filter((h) => h.matches(input));
+      if (matches.length > 1) throw new Error("Ambiguous bank statement layout.");
+      return matches[0] || current;
+    }
+    return Object.freeze({
+      current: current.id,
+      ids: Object.freeze(handlers.map((h) => h.id)),
+      identify: (input) => select(input).id,
+      parse(input, ...args) {
+        return select(input).parse(input, ...args);
+      }
+    });
+  }
+  function tableLayouts(id, heading3, normalize, ...legacy) {
+    const router = bankLayouts({
+      id,
+      matches: (input) => input.standard && !input.changed,
+      parse: (input, parser) => parser._parseTable(input.standard ? input.text : input.normalized)
+    }, {
+      id: id + "-compact",
+      matches: (input) => input.standard && input.changed,
+      parse: (input, parser) => parser._parseTable(input.normalized)
+    }, ...legacy);
+    function prepare(text) {
+      const normalized = normalize(text);
+      const standard = normalized.split(/\r?\n/).some((line) => heading3.test(line.trim().replace(/\s+/g, " ")));
+      return { text, normalized, standard, changed: normalized.toLowerCase() !== text.toLowerCase() };
+    }
+    return Object.freeze({
+      ...router,
+      identify: (text) => router.identify(prepare(text)),
+      parse: (text, parser) => router.parse(prepare(text), parser)
+    });
+  }
+
   // src/core/balanceCheck.js
   function validateStatementBalance(statement, tolerance) {
     var _a2;
@@ -302,12 +359,39 @@ var BankStatementParser = (() => {
     }
     return result.join("\n");
   }
+  var openingField = new RegExp("Opening Balance\\s+" + balanceField + "(?=\\s|$)", "i");
+  var broughtForward = new RegExp("Balance Brought Forward\\s+" + balanceField + "(?=\\s|$)", "i");
+  var amountToken = { test: (value) => value === "-" || balanceToken.test(value) };
+  function movement(value) {
+    if (!value || value === "-") return null;
+    if (!/^[\d,]+\.\d{2}$/.test(value)) throw new Error("Invalid ANEXT movement.");
+    return toNumber(value);
+  }
+  var layouts = bankLayouts({
+    id: "daily-balance",
+    matches: (section) => /Account Summary|Daily\s+Balance|Total Debit|Total Credit/i.test(section),
+    parse: (section, parser) => parser._extractNewFormat(section)
+  }, {
+    id: "running-balance",
+    matches: (section) => /Opening Balance|Balance Brought Forward|Debit\s+Credit\s+Balance\b/i.test(section) || /(?:-|\d[\d,]*\.\d{2})\s+(?:-|\d[\d,]*\.\d{2})\s+\d[\d,]*\.\d{2}\s*$/m.test(section),
+    parse(section, parser) {
+      const result = parser._extractTransactions(section);
+      for (let i2 = result.transactions.length - 1; i2 >= 0; i2--) {
+        if (result.transactions[i2].balance !== null) {
+          result.closingBalance = result.transactions[i2].balance;
+          break;
+        }
+      }
+      return result;
+    }
+  });
   var ParserAnext = {
-    VERSION: "1.0.0",
+    layouts,
+    VERSION: "1.1.0",
     BANK_NAME: "ANEXT",
     _DATE: "\\d{1,2}[\\s-]+[A-Za-z]{3,9}[\\s-]+\\d{4}",
     // "01 May 2026"
-    _AMOUNT: /^(-|[\d,]+\.\d{2})$/,
+    _AMOUNT: amountToken,
     detect: function(text) {
       return /ANEXT/i.test(text) && /Account Statement/i.test(text) && /Balance Brought Forward|Account Summary|Daily\s+Balance|Opening Balance/i.test(text);
     },
@@ -315,22 +399,14 @@ var BankStatementParser = (() => {
       return this.parseSection(primarySection(text), text);
     },
     parseSection: function(section, text = section) {
+      var _a2;
       const accountNumber = this._extractAccountNumber(text);
       const period2 = this._extractStatementPeriod(text);
-      section = withoutPeriodHeaders(section, text);
-      const isNew = /Account Summary|Daily\s+Balance|Total Debit|Total Credit/i.test(section);
-      const res = isNew ? this._extractNewFormat(section) : this._extractTransactions(section);
-      let closingBalance = res.closingBalance !== void 0 && res.closingBalance !== null ? res.closingBalance : null;
-      if (!isNew && closingBalance === null) {
-        for (let i2 = res.transactions.length - 1; i2 >= 0; i2--) {
-          if (res.transactions[i2].balance !== null) {
-            closingBalance = res.transactions[i2].balance;
-            break;
-          }
-        }
-      }
-      const carried = section.match(/(?:Balance Carried Forward|Closing Balance)\s+([\d,]+\.\d{2})/i);
-      if (carried) closingBalance = toNumber(carried[1]);
+      section = withoutPeriodHeaders(section, text).replace(/(\d\.\d{2})[ \t]+DR(?=[ \t]*\r?$)/gim, "$1DR");
+      const res = layouts.parse(section, this);
+      let closingBalance = (_a2 = res.closingBalance) != null ? _a2 : null;
+      const carried = section.match(closingField);
+      if (carried) closingBalance = readBalance(carried[1]);
       let openingBalance = res.openingBalance;
       if (openingBalance === null && res.transactions.length) {
         const t0 = res.transactions[0];
@@ -363,14 +439,14 @@ var BankStatementParser = (() => {
      */
     _extractNewFormat: function(sectionText) {
       const self = this;
-      const AMT = /^(-|[\d,]+\.\d{2})$/;
+      const AMT = amountToken;
       const dateHead = new RegExp("^(" + this._DATE + ")\\s+(.*)$");
       let openingBalance = null, closingBalance = null;
       const statementTotals = { debit: null, credit: null, interest: null };
-      const om = sectionText.match(/Opening Balance\s+([\d,]+\.\d{2})/i);
-      if (om) openingBalance = this._toNumber(om[1]);
-      const cm = sectionText.match(/Closing Balance\s+([\d,]+\.\d{2})/i);
-      if (cm) closingBalance = this._toNumber(cm[1]);
+      const om = sectionText.match(openingField);
+      if (om) openingBalance = readBalance(om[1]);
+      const cm = sectionText.match(closingField);
+      if (cm) closingBalance = readBalance(cm[1]);
       const dm = sectionText.match(/Total Debit\s+([\d,]+\.\d{2})/i);
       if (dm) statementTotals.debit = this._toNumber(dm[1]);
       const crm = sectionText.match(/Total Credit\s+([\d,]+\.\d{2})/i);
@@ -411,7 +487,7 @@ var BankStatementParser = (() => {
         var _a2;
         if (!tx || value === "-" || value == null) return;
         const key = (_a2 = tx.date) == null ? void 0 : _a2.getTime();
-        const amount2 = toNumber(value);
+        const amount2 = readBalance(value);
         if (daily.has(key) && daily.get(key) !== amount2) tx.conflict = true;
         daily.set(key, amount2);
       }
@@ -464,8 +540,8 @@ var BankStatementParser = (() => {
         return {
           date: t.date,
           description: desc,
-          outgoing: debit && debit !== "-" ? self._toNumber(debit) : null,
-          incoming: credit && credit !== "-" ? self._toNumber(credit) : null,
+          outgoing: movement(debit),
+          incoming: movement(credit),
           balance: lastOfDay ? (_d = daily.get(day)) != null ? _d : null : null,
           ...t.conflict ? { parseWarning: "Conflicting daily balances" } : {},
           payerPayee: self._extractCounterparty(desc)
@@ -529,16 +605,16 @@ var BankStatementParser = (() => {
       let s = " " + lines.join(" ") + " ";
       s = s.replace(/Date\s+Description\s+Debit\s+Credit\s+(Daily\s+)?Balance/gi, " ");
       let openingBalance = null;
-      const om = s.match(/Opening Balance\s+([\d,]+\.\d{2})/i) || s.match(/Balance Brought Forward\s+([\d,]+\.\d{2})/i);
-      if (om) openingBalance = this._toNumber(om[1]);
-      s = s.replace(/Balance Carried Forward\s+[\d,]+\.\d{2}/gi, " ");
+      const om = s.match(openingField) || s.match(broughtForward);
+      if (om) openingBalance = readBalance(om[1]);
+      s = s.replace(new RegExp("Balance Carried Forward\\s+" + balanceField, "gi"), " ");
       s = s.replace(/Account Summary/gi, " ");
       s = s.replace(/of which Interest Earned\s+[\d,]+\.\d{2}/gi, " ");
-      s = s.replace(/Opening Balance\s+[\d,]+\.\d{2}/gi, " ");
-      s = s.replace(/Closing Balance\s+[\d,]+\.\d{2}/gi, " ");
+      s = s.replace(new RegExp("Opening Balance\\s+" + balanceField, "gi"), " ");
+      s = s.replace(new RegExp("Closing Balance\\s+" + balanceField, "gi"), " ");
       s = s.replace(/Total Debit\s+[\d,]+\.\d{2}/gi, " ");
       s = s.replace(/Total Credit\s+[\d,]+\.\d{2}/gi, " ");
-      s = s.replace(new RegExp("(" + this._DATE + "\\s+)?Balance Brought Forward\\s+[\\d,]+\\.\\d{2}", "gi"), " ");
+      s = s.replace(new RegExp("(" + this._DATE + "\\s+)?Balance Brought Forward\\s+" + balanceField, "gi"), " ");
       s = s.replace(/Total\s+[\d,]+\.\d{2}/gi, " ");
       const dates = s.match(new RegExp(this._DATE, "g")) || [];
       const chunks = s.split(new RegExp(this._DATE));
@@ -560,9 +636,9 @@ var BankStatementParser = (() => {
         transactions.push({
           date,
           description: desc,
-          outgoing: debit === "-" ? null : this._toNumber(debit),
-          incoming: credit === "-" ? null : this._toNumber(credit),
-          balance: this._toNumber(balance),
+          outgoing: movement(debit),
+          incoming: movement(credit),
+          balance: balance === "-" ? null : readBalance(balance),
           payerPayee: this._extractCounterparty(desc)
         });
       }
@@ -605,12 +681,61 @@ var BankStatementParser = (() => {
   var anext_default = ParserAnext;
 
   // src/core/parsers/dbs.js
+  var dateToken = "\\d{1,2}-[A-Za-z]{3}-\\d{2,4}";
+  var combined = new RegExp("^(" + dateToken + ")\\s+(" + dateToken + ")\\s+(.*)$");
+  var split = new RegExp("^(" + dateToken + ")\\s+(.*)$");
+  var ending = new RegExp("(?:^|\\s)" + balanceField + "$", "i");
+  var broughtForward2 = new RegExp("Balance Brought Forward\\s+" + balanceField + "(?=\\s|$)", "i");
+  function printedMovement(detail2) {
+    const printed = detail2.match(ending);
+    if (printed && !/^[\d,]+\.\d{2}$/.test(printed[1])) {
+      throw new Error("Signed DBS movement in unsigned column.");
+    }
+    return printed;
+  }
+  var layouts2 = bankLayouts({
+    id: "combined-row",
+    matches: (line) => combined.test(line),
+    parse(line, parser, entries, balances) {
+      const row = line.match(combined);
+      if (!row) return false;
+      const last = row[3].match(ending);
+      const detail2 = last ? row[3].slice(0, last.index).trim() : row[3];
+      const printed = printedMovement(detail2);
+      entries.push({
+        date: parser._parseDate(row[1]),
+        descTokens: [printed ? detail2.slice(0, printed.index).trim() : detail2],
+        printedAmount: printed ? parser._toNumber(printed[1]) : null
+      });
+      if (last) balances.push(readBalance(last[1]));
+      return true;
+    }
+  }, {
+    id: "split-row",
+    matches: (line) => split.test(line),
+    parse(line, parser, entries, balances) {
+      const [, date, body] = line.match(split);
+      const rest = body.trim();
+      if (parser._AMOUNT.test(rest)) {
+        balances.push(readBalance(rest));
+      } else {
+        const printed = printedMovement(rest);
+        entries.push({
+          date: parser._parseDate(date),
+          descTokens: [(printed ? rest.slice(0, printed.index) : rest).replace(/\s+/g, " ").trim()],
+          printedAmount: printed ? parser._toNumber(printed[1]) : null
+        });
+      }
+      return true;
+    }
+  });
   var ParserDbs = {
-    VERSION: "1.1.0",
+    layouts: layouts2,
+    VERSION: "1.2.0",
     BANK_NAME: "DBS",
-    _DATE: "\\d{1,2}-[A-Za-z]{3}-\\d{2,4}",
+    _DATE: dateToken,
     // "04-May-26" or "01-May-2026"
-    _AMOUNT: /^-?[\d,]+\.\d{2}$/,
+    _AMOUNT: balanceToken,
     detect: function(text) {
       return /DBS\s*Bank/i.test(text) && /Account Statement/i.test(text) && /Balance Brought Forward|Withdrawal\s+Deposit\s+Balance/i.test(text);
     },
@@ -636,8 +761,8 @@ var BankStatementParser = (() => {
           break;
         }
       }
-      const carried = section.match(/(?:Balance Carried Forward|Closing Balance)\s+(-?[\d,]+\.\d{2})/i);
-      if (carried) closingBalance = toNumber(carried[1]);
+      const carried = section.match(closingField);
+      if (carried) closingBalance = readBalance(carried[1]);
       let openingBalance = res.openingBalance;
       if (openingBalance === null && res.transactions.length) {
         const t0 = res.transactions[0];
@@ -757,8 +882,6 @@ var BankStatementParser = (() => {
     _extractTransactions: function(sectionText) {
       sectionText = this._cleanTransactionSection(sectionText);
       const self = this;
-      const dateRe = new RegExp("^(" + this._DATE + ")\\s+(.*)$");
-      const twoDateRe = new RegExp("^(" + this._DATE + ")\\s+(" + this._DATE + ")\\s+(.*)$");
       const lines = sectionText.split("\n").map(function(l) {
         return self._stripInline(l.trim());
       }).filter(function(l) {
@@ -774,42 +897,14 @@ var BankStatementParser = (() => {
       const entries = [];
       lines.forEach(function(line) {
         if (/Balance Brought Forward/i.test(line)) {
-          const m = line.match(/Balance Brought Forward\s+(-?[\d,]+\.\d{2})/i);
-          if (m && openingBalance === null) openingBalance = self._toNumber(m[1]);
-          else if (openingBalance !== null && (!m || self._toNumber(m[1]) !== (balances.length ? balances[balances.length - 1] : openingBalance))) {
+          const m = line.match(broughtForward2);
+          if (m && openingBalance === null) openingBalance = readBalance(m[1]);
+          else if (openingBalance !== null && (!m || readBalance(m[1]) !== (balances.length ? balances[balances.length - 1] : openingBalance))) {
             throw new Error("DBS page opening does not match preceding balance.");
           }
           return;
         }
-        const two = line.match(twoDateRe);
-        if (two) {
-          const amts = two[3].match(/-?[\d,]+\.\d{2}/g) || [];
-          const balance = amts.length ? self._toNumber(amts[amts.length - 1]) : null;
-          const desc = two[3].replace(/-?[\d,]+\.\d{2}/g, " ").replace(/\s+/g, " ").trim();
-          entries.push({
-            date: self._parseDate(two[1]),
-            descTokens: [desc],
-            printedAmount: amts.length > 1 ? self._toNumber(amts[amts.length - 2]) : null
-          });
-          if (balance !== null) balances.push(balance);
-          return;
-        }
-        const one = line.match(dateRe);
-        if (one) {
-          const rest = one[2].trim();
-          if (self._AMOUNT.test(rest)) {
-            balances.push(self._toNumber(rest));
-            return;
-          }
-          const printed = rest.match(/([\d,]+\.\d{2})\s*$/);
-          const desc = rest.replace(/[\d,]+\.\d{2}\s*$/, "").replace(/\s+/g, " ").trim();
-          entries.push({
-            date: self._parseDate(one[1]),
-            descTokens: [desc],
-            printedAmount: printed ? self._toNumber(printed[1]) : null
-          });
-          return;
-        }
+        if (layouts2.parse(line, self, entries, balances)) return;
         if (entries.length) entries[entries.length - 1].descTokens.push(line);
       });
       const transactions = [];
@@ -887,10 +982,10 @@ var BankStatementParser = (() => {
   ]);
   var heading = /^Date Description Withdrawals Deposits Balance$/i;
   var details = /^Account Transaction Details$/i;
-  var amount = String.raw`((?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})`;
-  var opening = new RegExp("^\\d{1,2} [a-z]{3} Balance B/F " + amount + "$", "i");
-  var transaction = new RegExp("^(\\d{1,2} [a-z]{3}) (.+) " + amount + " " + amount + "$", "i");
-  var totals = new RegExp("^Total " + [amount, amount, amount].join(" ") + "$", "i");
+  var amount = "(" + magnitude + ")";
+  var opening = new RegExp("^\\d{1,2} [a-z]{3} Balance B/F " + balanceField + "$", "i");
+  var transaction = new RegExp("^(\\d{1,2} [a-z]{3}) (.+) " + amount + " " + balanceField + "$", "i");
+  var totals = new RegExp("^Total " + [amount, amount, balanceField].join(" ") + "$", "i");
   function statementDate(value, start2, end2) {
     if (!start2 || !end2) return null;
     const date = parseDate(value + " " + start2.getFullYear());
@@ -898,8 +993,10 @@ var BankStatementParser = (() => {
     if (date < start2) date.setFullYear(end2.getFullYear());
     return date >= start2 && date <= end2 ? date : null;
   }
+  var layouts3 = tableLayouts("sgd-transactions", heading, normalizeHeadings);
   var ParserUob = {
-    VERSION: "1.1.0",
+    layouts: layouts3,
+    VERSION: "1.2.0",
     BANK_NAME: "UOB",
     detect(text) {
       const compact = compactHeading(text);
@@ -910,7 +1007,9 @@ var BankStatementParser = (() => {
       return [{ currency: "SGD", text }];
     },
     parse(text) {
-      text = normalizeHeadings(text);
+      return layouts3.parse(text, this);
+    },
+    _parseTable(text) {
       const lines = text.split(/\r?\n/).map((line) => line.trim().replace(/\s+/g, " ")).filter(Boolean);
       const period2 = lines.join(" ").match(/\bPeriod\s*:?\s*(\d{1,2} [a-z]{3} \d{4}) to (\d{1,2} [a-z]{3} \d{4})/i);
       const start2 = period2 && parseDate(period2[1]);
@@ -945,8 +1044,8 @@ var BankStatementParser = (() => {
         }
         const first = line.match(opening);
         if (first) {
-          if (previous !== null && previous !== toNumber(first[1])) invalid = true;
-          previous = toNumber(first[1]);
+          if (previous !== null && previous !== readBalance(first[1])) invalid = true;
+          previous = readBalance(first[1]);
           if (openingBalance === null) openingBalance = previous;
           continue;
         }
@@ -954,7 +1053,7 @@ var BankStatementParser = (() => {
         if (summary) {
           if (statementTotals) invalid = true;
           statementTotals = { debit: toNumber(summary[1]), credit: toNumber(summary[2]) };
-          closingBalance = toNumber(summary[3]);
+          closingBalance = readBalance(summary[3]);
           state = "overview";
           continue;
         }
@@ -962,7 +1061,7 @@ var BankStatementParser = (() => {
         if (match) {
           const date = statementDate(match[1], start2, end2);
           const printedAmount = toNumber(match[3]);
-          const balance = toNumber(match[4]);
+          const balance = readBalance(match[4]);
           const delta = Math.round((balance - previous) * 100);
           const row = {
             date,
@@ -1021,18 +1120,23 @@ var BankStatementParser = (() => {
   var period = /^Business Growth Account (\d{1,2} [a-z]{3} \d{4}) to (\d{1,2} [a-z]{3} \d{4})$/i;
   var account = /^Account No\.? *:? *(\d{12})$/i;
   var heading2 = /^Date Date Description Cheque Withdrawal Deposit Balance$/i;
-  var money = "((?:\\d{1,3}(?:,\\d{3})+|\\d+)\\.\\d{2})";
-  var opening2 = new RegExp("^Balance B/F " + money + "$", "i");
-  var closing = new RegExp("^Balance C/F " + money + "$", "i");
+  var money = "(" + magnitude + ")";
+  var opening2 = new RegExp("^Balance B/F " + balanceField + "$", "i");
+  var closing = new RegExp("^Balance C/F " + balanceField + "$", "i");
   var totals2 = new RegExp("^Total Withdrawals/Deposits " + money + " " + money + "$", "i");
-  var detail = new RegExp("^(\\d{1,2} [a-z]{3}) \\d{1,2} [a-z]{3} (.+) " + money + " " + money + "$", "i");
+  var detail = new RegExp("^(\\d{1,2} [a-z]{3}) \\d{1,2} [a-z]{3} (.+) " + money + " " + balanceField + "$", "i");
   function checkedDate(value) {
     const date = parseDate(value);
     if (!date || date.getDate() !== parseInt(value, 10)) throw new Error("Invalid OCBC date.");
     return date;
   }
+  function normalizeTable(text) {
+    return normalizeHeadings2(text).replace(/^Business Growth Account[ \t]*\r?\n[ \t]*(?=\d{1,2} [a-z]{3} \d{4} to )/gim, "Business Growth Account ").replace(/^Date Date Description Cheque\s+Withdrawal Deposit Balance\s*$/gim, "Date Date Description Cheque Withdrawal Deposit Balance");
+  }
+  var layouts4 = tableLayouts("business-growth", heading2, normalizeTable);
   var ParserOcbc = {
-    VERSION: "1.0.0",
+    layouts: layouts4,
+    VERSION: "1.1.0",
     BANK_NAME: "OCBC",
     detect(text) {
       const compact = compactHeading(text);
@@ -1047,7 +1151,9 @@ var BankStatementParser = (() => {
       return [{ currency: "SGD", text }];
     },
     parse(text) {
-      text = normalizeHeadings2(text).replace(/^Business Growth Account[ \t]*\r?\n[ \t]*(?=\d{1,2} [a-z]{3} \d{4} to )/gim, "Business Growth Account ").replace(/^Date Date Description Cheque\s+Withdrawal Deposit Balance\s*$/gim, "Date Date Description Cheque Withdrawal Deposit Balance");
+      return layouts4.parse(text, this);
+    },
+    _parseTable(text) {
       const transactions = [];
       let start2, end2, accountNumber, pagePeriod, pageAccount;
       let openingBalance = null, closingBalance = null, statementTotals = null;
@@ -1105,12 +1211,12 @@ var BankStatementParser = (() => {
         const first = line.match(opening2);
         if (first) {
           if (previous !== null) throw new Error("Duplicate OCBC opening balance.");
-          previous = openingBalance = toNumber(first[1]);
+          previous = openingBalance = readBalance(first[1]);
           continue;
         }
         const last = line.match(closing);
         if (last) {
-          closingBalance = toNumber(last[1]);
+          closingBalance = readBalance(last[1]);
           state = "summary";
           continue;
         }
@@ -1125,7 +1231,7 @@ var BankStatementParser = (() => {
         let date = checkedDate(row[1] + " " + start2.getFullYear());
         if (date < start2) date = checkedDate(row[1] + " " + end2.getFullYear());
         if (date < start2 || date > end2) throw new Error("OCBC posting outside statement period.");
-        const printedAmount = toNumber(row[3]), balance = toNumber(row[4]);
+        const printedAmount = toNumber(row[3]), balance = readBalance(row[4]);
         const delta = Math.round(balance * 100) - Math.round(previous * 100);
         const tx = {
           date,
@@ -1293,22 +1399,28 @@ var BankStatementParser = (() => {
   }
   function dbsTotal(parts, edges) {
     if (!edges || parts.length !== 2 || !/^Total$/i.test(parts[0].text)) return null;
-    const movement = parts[1];
-    const debit = aligned(movement, edges[0]), credit = aligned(movement, edges[1]);
-    if (debit === credit || !/^[\d,]+\.\d{2}$/.test(movement.text)) return null;
-    return debit ? "Total " + movement.text + " 0.00" : "Total 0.00 " + movement.text;
+    const movement2 = parts[1];
+    const debit = aligned(movement2, edges[0]), credit = aligned(movement2, edges[1]);
+    if (debit === credit || !/^[\d,]+\.\d{2}$/.test(movement2.text)) return null;
+    return debit ? "Total " + movement2.text + " 0.00" : "Total 0.00 " + movement2.text;
   }
   function uobTotal(parts, edges) {
+    if (edges && parts.length >= 3 && /^DR$/i.test(parts[parts.length - 1].text)) {
+      const closing3 = parts[parts.length - 2];
+      if (aligned(closing3, edges[2])) {
+        parts = [...parts.slice(0, -2), { ...closing3, text: closing3.text + " DR" }];
+      }
+    }
     if (edges && parts.length === 2 && /^Total$/i.test(parts[0].text) && aligned(parts[1], edges[2]) && !aligned(parts[1], edges[0]) && !aligned(parts[1], edges[1])) {
       return "Total 0.00 0.00 " + parts[1].text;
     }
     if (!edges || parts.length !== 3 || !/^Total$/i.test(parts[0].text)) return null;
-    const [, movement, closing2] = parts;
+    const [, movement2, closing2] = parts;
     if (!aligned(closing2, edges[2])) return null;
-    const debit = aligned(movement, edges[0]);
-    const credit = aligned(movement, edges[1]);
+    const debit = aligned(movement2, edges[0]);
+    const credit = aligned(movement2, edges[1]);
     if (debit === credit) return null;
-    return ["Total", debit ? movement.text : "0.00", credit ? movement.text : "0.00", closing2.text].join(" ");
+    return ["Total", debit ? movement2.text : "0.00", credit ? movement2.text : "0.00", closing2.text].join(" ");
   }
   function pageText(items) {
     var _a2;
@@ -2190,10 +2302,10 @@ var BankStatementParser = (() => {
       const first = group[0];
       const base = [first.bank, accountSuffix(first), first.currency].join(" ");
       const reasons = group.map((s, i2) => i2 ? breakReason(group[i2 - 1], s) : "");
-      const split = reasons.some(Boolean);
-      for (const [index, statements] of (split ? group.map((s) => [s]) : [group]).entries()) {
+      const split2 = reasons.some(Boolean);
+      for (const [index, statements] of (split2 ? group.map((s) => [s]) : [group]).entries()) {
         const reason = reasons[index];
-        const label = split ? base + " " + month(statements[0]) : base;
+        const label = split2 ? base + " " + month(statements[0]) : base;
         let name = label.slice(0, 31);
         for (let n = 2; used.has(name); n++) {
           const suffix = " (" + n + ")";
@@ -2201,7 +2313,7 @@ var BankStatementParser = (() => {
         }
         used.add(name);
         const continuity = reason || (index ? "Continuous" : group.length > 1 ? "Start" : "Single");
-        tabs.push({ name, statements, reason, continuity: split ? continuity : "Continuous" });
+        tabs.push({ name, statements, reason, continuity: split2 ? continuity : "Continuous" });
       }
     }
     return { tabs, duplicates, statements: tabs.flatMap((tab) => tab.statements) };
