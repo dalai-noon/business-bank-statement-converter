@@ -4,7 +4,11 @@ import { copyFile, readFile, writeFile } from 'node:fs/promises';
 
 for (const [extractor, outfile] of [['apps-script', 'dist/BankStatementParser.gs'],
                                     ['pdfjs', 'dist/browser-bundle.js']]) {
+  const banner = extractor === 'pdfjs'
+    ? { js: '/*! fflate\n' + (await readFile('node_modules/fflate/LICENSE', 'utf8')).replaceAll('\r', '') + '*/' }
+    : {};
   await build({
+    banner, conditions: ['browser'],
     stdin: {
       contents: "export * from './src/core/index.js'; export * from './src/extractors/" + extractor + ".js';" +
         (extractor === 'pdfjs' ? "export * from './src/exporters/download.js';" : ""),

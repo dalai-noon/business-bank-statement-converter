@@ -49,7 +49,7 @@
           "name": "How do I convert a DBS, OCBC, UOB, or ANEXT business bank statement PDF to Excel or CSV?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Read and accept the terms for each PDF, then choose or drop the file. Compare the preview with the statement, select currencies that passed the balance check and download Excel (.xlsx) or CSV."
+            "text": "Read and accept the terms for all PDFs in the batch, then choose or drop the files. Compare the preview with the statement, select currencies that passed the balance check and download Excel (.xlsx) or CSV."
           }
         },
         {
@@ -73,7 +73,7 @@
           "name": "Does the converter support multi-currency bank statements?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Yes, for DBS and ANEXT PDFs with recognised currency sections. Excel creates one sheet per selected currency. CSV combines them in one file. The supported OCBC and UOB layouts are SGD only."
+            "text": "Yes, for DBS and ANEXT PDFs with recognised currency sections. Excel groups consecutive statements by bank, account and currency when balances connect. Other periods get separate tabs. Each transaction tab has its own CSV. Multiple CSVs download together as a ZIP. The supported OCBC and UOB layouts are SGD only."
           }
         },
         {
@@ -170,13 +170,13 @@ button:disabled{opacity:.45;cursor:default}
 #checks span{background:var(--pass);color:var(--pass-text);border-radius:10px;padding:10px 14px}
 #checks .fail{background:var(--fail);color:var(--fail-text)}
 .tools{margin:24px 0 14px}
-.tools label{margin-right:auto}
+.tools label{margin-right:auto;max-width:100%} #checks span{overflow-wrap:anywhere;max-width:100%}
 .scroll{overflow:auto;max-height:55vh;border-radius:12px;background:var(--surface)}
 table{min-width:max-content;border-spacing:0;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
 td,th{padding:12px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
 th{position:sticky;top:0;background:var(--table-title);color:white}
-td:nth-child(-n+3),th:nth-child(-n+3){text-align:left}
-td:nth-child(3){width:32ch;min-width:200px;max-width:32ch;overflow:hidden;text-overflow:ellipsis}
+td:nth-child(-n+4),th:nth-child(-n+4){text-align:left}
+td:nth-child(4){width:32ch;min-width:200px;max-width:32ch;overflow:hidden;text-overflow:ellipsis}
 #csv,#reset{background:var(--surface);color:var(--accent);border:1px solid var(--border)}
 #summary{font-weight:650}
 #reset{padding:8px 14px}
@@ -201,7 +201,7 @@ td:nth-child(3){width:32ch;min-width:200px;max-width:32ch;overflow:hidden;text-o
 <h1>Singapore Business Bank Statement Converter</h1>
 <p>Supports ANEXT, DBS, OCBC and UOB. Your PDF stays in your browser.</p>
 <ol id="steps" aria-label="How to convert your statement">
-<li><strong>Choose a PDF</strong><span>Read and accept the terms for this PDF, then choose or drop your statement.</span></li>
+<li><strong>Choose PDFs</strong><span>Read and accept the terms for every PDF in this batch, then choose or drop your files together.</span></li>
 <li><strong>Check the preview</strong><span>Compare the first 10 rows and closing balance with your PDF.</span></li>
 <li><strong>Download Excel or CSV</strong><span>Download all rows or select one currency. Each selected currency must pass its balance check.</span></li>
 </ol>
@@ -211,25 +211,26 @@ The parser can miss or misread transactions even when the balance check passes. 
 <p>This tool is provided without warranty. To the extent permitted by law, the creator and contributors are not liable for losses arising from use of the tool or reliance on its output.</p>
 <p><strong>Indemnity.</strong> By using this parser, you agree to indemnify and hold harmless the creator and contributors against third-party claims, damages, liabilities and reasonable legal expenses arising from your misuse of the parser, unauthorised processing of information or failure to verify its output.</p>
 </aside>
-<label id="agreement"><input id="consent" type="checkbox" required aria-describedby="notice"><span>I have read and agree to the Disclaimer and Terms of Use, including the indemnity clause.</span></label>
+<label id="agreement"><input id="consent" type="checkbox" required aria-describedby="notice"><span>For every PDF in this selection, I have read and agree to the Disclaimer and Terms of Use, including the indemnity clause.</span></label>
 
 <label id="drop" aria-disabled="true">
 <svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M7 28v9h30v-9M22 29V6M12 16 22 6 32 16"/></svg>
-<strong>Drop a statement PDF here</strong>
-<span class="button">Choose PDF</span><input id="file" type="file" disabled aria-describedby="notice" accept=".pdf,application/pdf">
+<strong>Drop statement PDFs here</strong>
+<span id="limits">Up to 12 PDFs and 50 MB total per batch</span>
+<span class="button">Choose PDFs</span><input id="file" type="file" multiple disabled aria-describedby="notice limits" accept=".pdf,application/pdf">
 </label>
 <p id="status" role="status"></p>
 <section id="results" hidden>
 <header><span id="summary"></span><button type="button" id="reset">Reset</button></header>
-<div id="checks"></div>
+<p id="issues"></p><div id="checks"></div>
 <div class="tools">
 <label>Currency <select id="currency"></select></label>
 <button type="button" id="excel" aria-describedby="notice">Download Excel (.xlsx)</button><button type="button" id="csv" aria-describedby="notice">Download CSV</button>
 </div>
-<div class="scroll"><table><thead><tr><th>Date</th><th>Currency</th><th>Description</th><th>Withdrawal</th><th>Deposit</th><th>Balance</th></tr></thead><tbody></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Date</th><th>Worksheet</th><th>Payer/Payee</th><th>Description</th><th>Withdrawal</th><th>Deposit</th><th>Balance</th></tr></thead><tbody></tbody></table></div>
 </section>
 </main>
-<script src="browser-bundle.js?v=af1f8e9407ce2332"></script>
+<script src="browser-bundle.js?v=8ec897a8d9c4aead"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script>
 const api = BankStatementParser;
@@ -261,7 +262,8 @@ drop.onclick = event => {
 const selected = () => statements.filter(s => !filter.value || s.currency === filter.value);
 function preview() {
   const data = selected();
-  const { rows, count } = api.previewData(data);
+  const { rows, count, tabCount } = api.previewData(data);
+  $('csv').textContent = tabCount > 1 ? 'Download ' + tabCount + ' CSVs (.zip)' : 'Download CSV';
   const body = document.querySelector('tbody');
   body.replaceChildren();
   for (const row of rows) {
@@ -289,80 +291,97 @@ function reset() {
   $('results').hidden = true;
   document.querySelector('tbody').replaceChildren();
   $('checks').replaceChildren();
+  $('issues').textContent = '';
   statements = [];
 }
 $('reset').onclick = reset;
-async function read(file) {
-  if (!requireConsent()) return;
-  // Consume one acknowledgement before loading PDF.js or reading any bytes.
+function parseFile(text) {
+  try {
+    const parsed = api.parseStatements(text);
+    if (parsed.length) return parsed;
+  } catch (error) {
+    const messages = {
+      'Unsupported statement layout.': 'Unsupported statement. Choose an ANEXT, DBS, OCBC or UOB business statement.',
+      'Multiple bank parsers match this statement.': 'The PDF matches more than one bank. Choose a statement for a single account.',
+      'Unsupported UOB currency or column layout.': 'UOB detected. The withdrawal, deposit and balance columns must all be in SGD.',
+      'Multiple UOB accounts require separate parsing.': 'This UOB statement includes multiple accounts. Choose one account per PDF.'
+    };
+    if (error.message === 'Unsupported statement layout.') {
+      const compact = text.replace(/\s/g, '').toLowerCase();
+      if (compact.includes('ocbc') || compact.includes('businessgrowthaccount')) {
+        const labels = ['Business Growth Account', 'Date Date Description Cheque Withdrawal Deposit Balance',
+          'Balance B/F', 'Balance C/F', 'Total Withdrawals/Deposits'];
+        const missing = labels.filter(label => !compact.includes(label.replace(/ /g, '').toLowerCase()));
+        return missing.length
+          ? 'Unsupported OCBC layout. Could not read these headings: ' + missing.join(', ') + '.'
+          : 'Unsupported OCBC layout. Could not verify the account header.';
+      }
+    }
+    return messages[error.message] ||
+      (/OCBC/.test(error.message) ? 'OCBC detected. Check that all pages of the Business Growth statement are present.'
+        : 'The statement could not be verified. Check that the PDF includes all pages for one account.');
+  }
+  return 'No active currencies. All sections have zero balances and no transactions.';
+}
+async function read(files) {
+  if (!requireConsent() || !files.length) return;
+  if (files.length > 12 || files.reduce((sum, file) => sum + file.size, 0) > 50_000_000) {
+    statusLine.textContent = 'Batch too large. Select up to 12 PDFs and 50 MB total. No new files were read.';
+    return;
+  }
   reset();
   const current = request;
-  statusLine.textContent = 'Reading your PDF locally...';
+  const parsed = [], issues = [];
+  statusLine.textContent = 'Loading PDF reader...';
   try {
     const pdf = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
     pdf.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
-    const text = await api.extractPdfText(await file.arrayBuffer(), pdf);
-    if (current !== request) return;
-    if (!text.trim()) throw new Error('scan');
-    try {
-      statements = api.parseStatements(text);
-    } catch (error) {
-      const messages = {
-        'Unsupported statement layout.': 'Unsupported statement. Choose an ANEXT, DBS, OCBC or UOB business statement.',
-        'Multiple bank parsers match this statement.': 'The PDF matches more than one bank. Choose a statement for a single account.',
-        'Unsupported UOB currency or column layout.': 'UOB detected. The withdrawal, deposit and balance columns must all be in SGD.',
-        'Multiple UOB accounts require separate parsing.': 'This UOB statement includes multiple accounts. Choose one account per PDF.'
-      };
-      if (error.message === 'Unsupported statement layout.') {
-        const compact = text.replace(/\s/g, '').toLowerCase();
-        if (compact.includes('ocbc') || compact.includes('businessgrowthaccount')) {
-          const labels = ['Business Growth Account', 'Date Date Description Cheque Withdrawal Deposit Balance',
-            'Balance B/F', 'Balance C/F', 'Total Withdrawals/Deposits'];
-          const missing = labels.filter(label => !compact.includes(label.replace(/ /g, '').toLowerCase()));
-          statusLine.textContent = missing.length
-            ? 'Unsupported OCBC layout. Could not read these headings: ' + missing.join(', ') + '.'
-            : 'Unsupported OCBC layout. Could not verify the account header.';
-          return;
-        }
+    for (const [index,file] of files.entries()) {
+      if (current !== request) return;
+      statusLine.textContent = 'Reading PDF ' + (index+1) + ' of ' + files.length + ' locally...';
+      const label = 'PDF ' + (index+1);
+      try {
+        const text = await api.extractPdfText(await file.arrayBuffer(), pdf);
+        const result = text.trim() ? parseFile(text) : 'No selectable text found. Use a text PDF or run OCR first.';
+        if (Array.isArray(result)) parsed.push(...result.map(s => ({...s, source: label})));
+        else issues.push(label + ' skipped. ' + result);
+      } catch {
+        issues.push(label + ' skipped. Choose an unlocked statement PDF.');
       }
-      statusLine.textContent = messages[error.message] ||
-        (/OCBC/.test(error.message) ? 'OCBC detected. Check that all pages of the Business Growth statement are present.'
-          : 'The statement could not be verified. Check that the PDF includes all pages for one account.');
-      return;
     }
-    if (!statements.length) {
-      statusLine.textContent = 'No active currencies. All sections have zero balances and no transactions.';
-      return;
-    }
-    const first = statements[0];
-    const date = value => value?.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-    const period = [date(first.statementPeriod?.start), date(first.statementPeriod?.end)].filter(Boolean).join(' - ');
-    $('summary').textContent = [first.bank, '****' + api.accountSuffix(first), period].filter(Boolean).join('  |  ');
-    filter.replaceChildren(new Option('All currencies',''));
-    $('checks').replaceChildren();
-    for (const s of statements) {
-      filter.add(new Option(s.currency,s.currency));
-      const badge = document.createElement('span');
-      const check = s.balanceCheck;
-      badge.className = check.passed ? '' : 'fail';
-      badge.textContent = s.bank + ' ' + s.currency + ' | Balance Check ' +
-        (check.passed ? 'Passed' : 'Failed - ' + (s.parseWarning || check.reason)) +
-        ' | ' + s.transactions.length + ' transactions' +
-        (s.closingBalance == null ? '' : ' | Closing ' + api.formatMoney(s.closingBalance));
-      $('checks').append(badge);
-    }
-    preview();
-    $('results').hidden = false;
-  } catch (error) {
-    if (current === request) statusLine.textContent = error.message === 'scan'
-      ? 'No selectable text found. Use a text PDF or run OCR first.'
-      : 'Could not read this file. Check your internet connection and choose an unlocked statement PDF.';
+  } catch {
+    if (current === request) statusLine.textContent = 'Could not load the PDF reader. Reconnect and reload.';
+    return;
   }
+  if (current !== request) return;
+  const plan = api.planBatch(parsed);
+  statements = plan.statements;
+  if (!statements.length) { statusLine.textContent = issues.join(' '); return; }
+  for (const s of plan.duplicates) issues.push(s.source + ' ' + s.currency + ' skipped as a duplicate.');
+  $('issues').textContent = issues.join(' ');
+  $('issues').hidden = !issues.length;
+  $('summary').textContent = files.length + ' PDF(s) selected | ' + statements.length + ' statement section(s)';
+  filter.replaceChildren(new Option('All currencies',''));
+  for (const code of new Set(statements.map(s => s.currency))) filter.add(new Option(code,code));
+  for (const tab of plan.tabs) for (const s of tab.statements) {
+    const badge = document.createElement('span');
+    const check = s.balanceCheck;
+    badge.className = check.passed && !tab.reason ? '' : 'fail';
+    const dates = [s.statementPeriod?.start, s.statementPeriod?.end].filter(Boolean)
+      .map(d => d.toLocaleDateString('en-GB')).join(' - ');
+    badge.textContent = [s.source, tab.name, dates, 'Balance Check ' +
+      (check.passed ? 'Passed' : 'Failed - ' + (s.parseWarning || check.reason)),
+      s.transactions.length + ' transactions',
+      s.closingBalance == null ? '' : 'Closing ' + api.formatMoney(s.closingBalance),
+      tab.reason ? 'Separate tabs | ' + tab.reason : ''].filter(Boolean).join(' | ');
+    $('checks').append(badge);
+  }
+  preview();
+  $('results').hidden = false;
 }
 filter.onchange = preview;
 $('file').onchange = event => {
-  const file = event.target.files[0];
-  if (file) read(file);
+  read(Array.from(event.target.files));
   event.target.value = '';
 };
 document.ondragover = event => { event.preventDefault(); if (consent.checked) drop.classList.add('active'); };
@@ -371,14 +390,13 @@ document.ondrop = event => {
   event.preventDefault();
   drop.classList.remove('active');
   if (!requireConsent()) return;
-  if (event.dataTransfer.files.length === 1) read(event.dataTransfer.files[0]);
-  else { reset(); statusLine.textContent = 'Please drop one PDF at a time.'; }
+  read(Array.from(event.dataTransfer.files));
 };
 $('csv').onclick = () => {
-  const data = selected();
+  const file = api.downloadCSV(selected());
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([api.downloadCSV(data)], {type:'text/csv;charset=utf-8'}));
-  link.download = api.downloadName(data) + '.csv';
+  link.href = URL.createObjectURL(new Blob([file.data], {type:file.type}));
+  link.download = file.name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 };
@@ -471,7 +489,7 @@ Sponsor</a>
 <h2>Frequently asked questions</h2>
 <details>
 <summary>How do I convert a DBS, OCBC, UOB, or ANEXT business bank statement PDF to Excel or CSV?</summary>
-<p>Read and accept the terms for each PDF, then choose or drop the file. Compare the preview with the statement, select currencies that passed the balance check and download Excel (.xlsx) or CSV.</p>
+<p>Read and accept the terms for all PDFs in the batch, then choose or drop the files. Compare the preview with the statement, select currencies that passed the balance check and download Excel (.xlsx) or CSV.</p>
 </details>
 <details>
 <summary>Are my bank statements uploaded to a server?</summary>
@@ -483,7 +501,7 @@ Sponsor</a>
 </details>
 <details>
 <summary>Does the converter support multi-currency bank statements?</summary>
-<p>Yes, for DBS and ANEXT PDFs with recognised currency sections. Excel creates one sheet per selected currency. CSV combines them in one file. The supported OCBC and UOB layouts are SGD only.</p>
+<p>Yes, for DBS and ANEXT PDFs with recognised currency sections. Excel groups consecutive statements by bank, account and currency when balances connect. Other periods get separate tabs. Each transaction tab has its own CSV. Multiple CSVs download together as a ZIP. The supported OCBC and UOB layouts are SGD only.</p>
 </details>
 <details>
 <summary>How does the balance check work?</summary>

@@ -20,15 +20,14 @@ Use a business statement PDF with selectable text. Scanned images need text reco
 
 1. [Open the converter](https://dalai-noon.github.io/business-bank-statement-converter/).
    Read the [Disclaimer and Terms of Use](#disclaimer-and-terms-of-use)
-   and tick the acknowledgement box. Choose or drop one PDF. Each new
-   PDF requires a fresh acknowledgement.
+   and tick the acknowledgement box. Choose or drop up to 12 PDFs (50 MB total). Each new
+   batch requires a fresh acknowledgement.
 2. Compare the first 10 rows and closing balance with the PDF. If you see several
    currencies, leave **All currencies** selected or pick the one you need.
 3. Look for **Balance Check Passed**. If a check fails, review that currency
    against the PDF. You can download a currency that passed separately.
 4. Click **Download Excel (.xlsx)** to open the transactions in a workbook.
-   Excel gives each currency its own sheet. Choose **Download CSV** for a
-   single file. Both downloads include every transaction in your selection.
+   Excel groups continuous statements by account and currency. CSV downloads are zipped when there are multiple transaction tabs. Both downloads include every transaction in your selection.
 
 The file name uses the month the statement ends, the bank, the last four
 account digits and the currency. **Reset** clears the preview.
@@ -101,8 +100,19 @@ DBS, OCBC, UOB and ANEXT Bank business statements in the [formats above](#suppor
 
 **How does Excel handle multiple currencies?**
 
-Each selected currency gets its own worksheet. CSV combines the selected
-currencies in one file with a currency column.
+Excel groups by bank, full account number and currency. Tabs show the bank,
+last four digits and currency. Consecutive periods with matching balances
+share a tab in date order. Missing details, gaps, overlaps or balance
+differences split the group into separate tabs. Review the Summary for
+period totals and continuity when exporting multiple sections. Identical
+parsed sections with known account and dates are skipped with a notice.
+
+Transaction columns are Date, Payer/Payee, Description, Withdrawal, Deposit,
+Balance, Internal Classification and Remarks. The description stays intact.
+Payer/Payee is blank when unavailable. The last two columns are for manual entry.
+CSV uses the same eight columns. One transaction tab downloads directly as
+a CSV. Multiple transaction tabs download as a ZIP with one CSV per tab,
+named after the tab. The Summary is available only in Excel.
 
 **How can I avoid duplicate imports?**
 

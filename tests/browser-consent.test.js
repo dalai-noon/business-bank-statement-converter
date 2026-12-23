@@ -24,8 +24,8 @@ test('the browser gates both PDF entry points and consumes consent before starti
   });
   const consent = element('consent');
   const file = element('file');
-  const choose = () => file.onchange({target:{files:[{}]}});
-  const drop = () => document.ondrop({preventDefault() {}, dataTransfer:{files:[{}]}});
+  const choose = (files = [{size:1}]) => file.onchange({target:{files}});
+  const drop = (files = [{size:1}]) => document.ondrop({preventDefault() {}, dataTransfer:{files}});
   assert.equal(file.disabled, true);
   for (const submit of [choose, drop]) {
     const prior = loads;
@@ -34,7 +34,12 @@ test('the browser gates both PDF entry points and consumes consent before starti
     consent.checked = true;
     consent.onchange();
     assert.equal(file.disabled, false);
-    submit();
+    submit(Array(13).fill({size:1}));
+    assert.match(element('status').textContent, /Batch too large/);
+    submit([{size:25_000_000},{size:25_000_001}]);
+    assert.equal(loads, prior);
+    assert.equal(consent.checked, true);
+    submit([...Array(11).fill({size:4_000_000}), {size:6_000_000}]);
     assert.equal(loads, prior + 1);
     assert.equal(consent.checked, false);
     assert.equal(file.disabled, true);

@@ -15,8 +15,8 @@
 ## Processing and outputs
 
 The browser converter is 100% client-side with zero statement uploads.
-It loads libraries from CDNs and requires acknowledgement for each PDF.
-Excel (.xlsx) uses one sheet per selected currency. CSV (.csv) combines them.
+It loads libraries from CDNs and requires acknowledgement for each batch (up to 12 PDFs, 50 MB total).
+Excel (.xlsx) uses one sheet per account and currency when dates and balances connect. One CSV per transaction sheet, zipped only for multiple sheets.
 JavaScript and Apps Script integrations can return transaction objects, rows
 or CSV. The separate Apps Script PDF extractor uses Google Drive and Docs.
 

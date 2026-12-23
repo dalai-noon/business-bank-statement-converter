@@ -1,3 +1,25 @@
+/*! fflate
+MIT License
+
+Copyright (c) 2026 Arjun Barrett
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.*/
 var BankStatementParser = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -36,6 +58,7 @@ var BankStatementParser = (() => {
     parseStatement: () => parseStatement,
     parseStatements: () => parseStatements,
     pickParser: () => pickParser,
+    planBatch: () => planBatch,
     prepareFixtureText: () => prepareFixtureText,
     previewData: () => previewData,
     registerParser: () => registerParser,
@@ -74,17 +97,17 @@ var BankStatementParser = (() => {
     let totalDebit = 0;
     let totalCredit = 0;
     let totalInterest = 0;
-    txns.forEach(function(t, i) {
+    txns.forEach(function(t, i2) {
       const incoming = Number(t.incoming || 0);
       const outgoing = Number(t.outgoing || 0);
-      if (zeroAmountRow === null && incoming === 0 && outgoing === 0) zeroAmountRow = i + 1;
+      if (zeroAmountRow === null && incoming === 0 && outgoing === 0) zeroAmountRow = i2 + 1;
       totalDebit += outgoing;
       totalCredit += incoming;
       if (/INTEREST\s+EARNED/i.test(String(t.description || ""))) totalInterest += incoming;
       running = Math.round((running + incoming - outgoing) * 100) / 100;
-      if (warningRow === null && t.parseWarning) warningRow = i + 1;
+      if (warningRow === null && t.parseWarning) warningRow = i2 + 1;
       if (t.balance !== null && t.balance !== void 0) {
-        if (breakRow === null && Math.abs(t.balance - running) > tol) breakRow = i + 1;
+        if (breakRow === null && Math.abs(t.balance - running) > tol) breakRow = i2 + 1;
       }
     });
     const calculatedClosing = Math.round(running * 100) / 100;
@@ -155,9 +178,9 @@ var BankStatementParser = (() => {
   // src/core/utils/normalize.js
   var months = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(" ");
   function parseDate(input) {
-    let [day, month, year] = input.trim().split(/[-\s/]+/);
+    let [day, month2, year] = input.trim().split(/[-\s/]+/);
     if (day.length === 4) [day, year] = [year, day];
-    const index = /^\d+$/.test(month) ? Number(month) - 1 : months.indexOf(month.slice(0, 3).toUpperCase());
+    const index = /^\d+$/.test(month2) ? Number(month2) - 1 : months.indexOf(month2.slice(0, 3).toUpperCase());
     if (index < 0) return null;
     return new Date(Number(year) + (year.length === 2 ? 2e3 : 0), index, Number(day));
   }
@@ -202,9 +225,9 @@ var BankStatementParser = (() => {
       index
     ]);
     let a = 2166136261, b = 5381;
-    for (let i = 0; i < key.length; i++) {
-      a = Math.imul(a ^ key.charCodeAt(i), 16777619);
-      b = Math.imul(b, 33) ^ key.charCodeAt(i);
+    for (let i2 = 0; i2 < key.length; i2++) {
+      a = Math.imul(a ^ key.charCodeAt(i2), 16777619);
+      b = Math.imul(b, 33) ^ key.charCodeAt(i2);
     }
     return [a, b].map((n) => (n >>> 0).toString(16).padStart(8, "0")).join("");
   }
@@ -224,8 +247,8 @@ var BankStatementParser = (() => {
 
   // src/core/parse.js
   function parseMany(parser, text, { includeZeroBalances = false } = {}) {
-    var _a, _b;
-    const sections = (_b = (_a = parser.splitCurrencySections) == null ? void 0 : _a.call(parser, text)) != null ? _b : splitCurrencySections(text);
+    var _a2, _b2;
+    const sections = (_b2 = (_a2 = parser.splitCurrencySections) == null ? void 0 : _a2.call(parser, text)) != null ? _b2 : splitCurrencySections(text);
     const results = [];
     for (const section of sections) {
       const statement = parser.parseSection ? parser.parseSection(section.text, text, section.currency) : parser.parse(section.text);
@@ -251,14 +274,14 @@ var BankStatementParser = (() => {
   // src/core/parsers/anext.js
   var periodHeader = /\b(?:Statement\s+)?Period\s*[:\uFF1A]?\s*\d{1,2}[\s-]+[a-z]{3,9}[\s-]+\d{4}\s+to\s+\d{1,2}[\s-]+[a-z]{3,9}[\s-]+\d{4}\s*$/i;
   function withoutPeriodHeaders(section, fullText) {
-    var _a, _b;
+    var _a2, _b2;
     const lines = section.split(/\r?\n/);
     const result = [];
     const pages = fullText.split(/\r?\n/);
     const first = pages.findIndex((line) => periodHeader.test(line));
     if (first < 0) return section;
     const prefix = pages[first].replace(periodHeader, "").trim();
-    const preceding = (_a = pages[first - 1]) == null ? void 0 : _a.trim();
+    const preceding = (_a2 = pages[first - 1]) == null ? void 0 : _a2.trim();
     const holder = prefix || (/\b(?:pte\.?\s*ltd\.?|limited|llp)$/i.test(preceding) ? preceding : "");
     for (const line of lines) {
       if (!periodHeader.test(line)) {
@@ -270,7 +293,7 @@ var BankStatementParser = (() => {
         result.push(holder && body.endsWith(" " + holder) ? body.slice(0, -holder.length).trimEnd() : line);
         continue;
       }
-      if (holder && !line.replace(periodHeader, "").trim() && ((_b = result[result.length - 1]) == null ? void 0 : _b.trim()) === holder) {
+      if (holder && !line.replace(periodHeader, "").trim() && ((_b2 = result[result.length - 1]) == null ? void 0 : _b2.trim()) === holder) {
         result.pop();
       }
     }
@@ -295,9 +318,9 @@ var BankStatementParser = (() => {
       const res = isNew ? this._extractNewFormat(section) : this._extractTransactions(section);
       let closingBalance = res.closingBalance !== void 0 && res.closingBalance !== null ? res.closingBalance : null;
       if (!isNew && closingBalance === null) {
-        for (let i = res.transactions.length - 1; i >= 0; i--) {
-          if (res.transactions[i].balance !== null) {
-            closingBalance = res.transactions[i].balance;
+        for (let i2 = res.transactions.length - 1; i2 >= 0; i2--) {
+          if (res.transactions[i2].balance !== null) {
+            closingBalance = res.transactions[i2].balance;
             break;
           }
         }
@@ -381,9 +404,9 @@ var BankStatementParser = (() => {
       const daily = /* @__PURE__ */ new Map();
       let lastPaired = null;
       function recordBalance(tx, value) {
-        var _a;
+        var _a2;
         if (!tx || value === "-" || value == null) return;
-        const key = (_a = tx.date) == null ? void 0 : _a.getTime();
+        const key = (_a2 = tx.date) == null ? void 0 : _a2.getTime();
         const amount2 = toNumber(value);
         if (daily.has(key) && daily.get(key) !== amount2) tx.conflict = true;
         daily.set(key, amount2);
@@ -413,11 +436,11 @@ var BankStatementParser = (() => {
           }
           return;
         }
-        const toks = line.split(/\s+/).filter(function(x) {
-          return x.length;
+        const toks = line.split(/\s+/).filter(function(x2) {
+          return x2.length;
         });
-        const allAmt = toks.length > 0 && toks.every(function(x) {
-          return AMT.test(x);
+        const allAmt = toks.length > 0 && toks.every(function(x2) {
+          return AMT.test(x2);
         });
         if (allAmt && toks.indexOf("-") !== -1) {
           pair(pending.shift(), toks);
@@ -428,12 +451,12 @@ var BankStatementParser = (() => {
         }
       });
       const out = transactions.map(function(t, index) {
-        var _a, _b, _c, _d;
+        var _a2, _b2, _c, _d;
         const a = t.amounts || [];
         const debit = a[0], credit = a[1];
         const desc = t.description;
-        const day = (_a = t.date) == null ? void 0 : _a.getTime();
-        const lastOfDay = day !== ((_c = (_b = transactions[index + 1]) == null ? void 0 : _b.date) == null ? void 0 : _c.getTime());
+        const day = (_a2 = t.date) == null ? void 0 : _a2.getTime();
+        const lastOfDay = day !== ((_c = (_b2 = transactions[index + 1]) == null ? void 0 : _b2.date) == null ? void 0 : _c.getTime());
         return {
           date: t.date,
           description: desc,
@@ -519,17 +542,17 @@ var BankStatementParser = (() => {
         return self._AMOUNT.test(t);
       });
       const triples = [];
-      for (let i = 0; i + 3 <= amtTokens.length; i += 3) {
-        triples.push([amtTokens[i], amtTokens[i + 1], amtTokens[i + 2]]);
+      for (let i2 = 0; i2 + 3 <= amtTokens.length; i2 += 3) {
+        triples.push([amtTokens[i2], amtTokens[i2 + 1], amtTokens[i2 + 2]]);
       }
       const n = Math.min(dates.length, triples.length);
       const transactions = [];
-      for (let i = 0; i < n; i++) {
-        const date = this._parseAnextDate(dates[i].trim());
-        const desc = (chunks[i + 1] || "").split(/\s+/).filter(function(t) {
+      for (let i2 = 0; i2 < n; i2++) {
+        const date = this._parseAnextDate(dates[i2].trim());
+        const desc = (chunks[i2 + 1] || "").split(/\s+/).filter(function(t) {
           return t.length > 0 && !self._AMOUNT.test(t);
         }).join(" ").trim();
-        const debit = triples[i][0], credit = triples[i][1], balance = triples[i][2];
+        const debit = triples[i2][0], credit = triples[i2][1], balance = triples[i2][2];
         transactions.push({
           date,
           description: desc,
@@ -594,9 +617,9 @@ var BankStatementParser = (() => {
       const period2 = this._extractStatementPeriod(text);
       const res = this._extractTransactions(section);
       let closingBalance = null;
-      for (let i = res.transactions.length - 1; i >= 0; i--) {
-        if (res.transactions[i].balance !== null) {
-          closingBalance = res.transactions[i].balance;
+      for (let i2 = res.transactions.length - 1; i2 >= 0; i2--) {
+        if (res.transactions[i2].balance !== null) {
+          closingBalance = res.transactions[i2].balance;
           break;
         }
       }
@@ -775,25 +798,25 @@ var BankStatementParser = (() => {
       const transactions = [];
       const n = Math.min(entries.length, balances.length);
       let prev = openingBalance !== null ? openingBalance : 0;
-      for (let i = 0; i < n; i++) {
-        const balance = balances[i];
+      for (let i2 = 0; i2 < n; i2++) {
+        const balance = balances[i2];
         const delta = Math.round((balance - prev) * 100) / 100;
         const incoming = delta > 0;
         const amount2 = Math.abs(delta);
-        const description = entries[i].descTokens.join(" ").replace(/\s+/g, " ").trim();
+        const description = entries[i2].descTokens.join(" ").replace(/\s+/g, " ").trim();
         const transaction2 = {
-          date: entries[i].date,
+          date: entries[i2].date,
           description,
           outgoing: incoming ? null : amount2,
           incoming: incoming ? amount2 : null,
           balance,
           payerPayee: this._extractCounterparty(description),
-          printedAmount: entries[i].printedAmount
+          printedAmount: entries[i2].printedAmount
         };
         if (amount2 === 0) {
           transaction2.parseWarning = "Zero-value financial transaction";
-        } else if (entries[i].printedAmount !== null && Math.abs(entries[i].printedAmount - amount2) >= 5e-3) {
-          transaction2.parseWarning = "Printed amount " + entries[i].printedAmount.toFixed(2) + " does not match running-balance movement " + amount2.toFixed(2);
+        } else if (entries[i2].printedAmount !== null && Math.abs(entries[i2].printedAmount - amount2) >= 5e-3) {
+          transaction2.parseWarning = "Printed amount " + entries[i2].printedAmount.toFixed(2) + " does not match running-balance movement " + amount2.toFixed(2);
         }
         transactions.push(transaction2);
         prev = balance;
@@ -851,12 +874,12 @@ var BankStatementParser = (() => {
   var opening = new RegExp("^\\d{1,2} [a-z]{3} Balance B/F " + amount + "$", "i");
   var transaction = new RegExp("^(\\d{1,2} [a-z]{3}) (.+) " + amount + " " + amount + "$", "i");
   var totals = new RegExp("^Total " + [amount, amount, amount].join(" ") + "$", "i");
-  function statementDate(value, start, end) {
-    if (!start || !end) return null;
-    const date = parseDate(value + " " + start.getFullYear());
+  function statementDate(value, start2, end2) {
+    if (!start2 || !end2) return null;
+    const date = parseDate(value + " " + start2.getFullYear());
     if (!date || date.getDate() !== parseInt(value, 10)) return null;
-    if (date < start) date.setFullYear(end.getFullYear());
-    return date >= start && date <= end ? date : null;
+    if (date < start2) date.setFullYear(end2.getFullYear());
+    return date >= start2 && date <= end2 ? date : null;
   }
   var ParserUob = {
     BANK_NAME: "UOB",
@@ -872,8 +895,8 @@ var BankStatementParser = (() => {
       text = normalizeHeadings(text);
       const lines = text.split(/\r?\n/).map((line) => line.trim().replace(/\s+/g, " ")).filter(Boolean);
       const period2 = lines.join(" ").match(/\bPeriod\s*:?\s*(\d{1,2} [a-z]{3} \d{4}) to (\d{1,2} [a-z]{3} \d{4})/i);
-      const start = period2 && parseDate(period2[1]);
-      const end = period2 && parseDate(period2[2]);
+      const start2 = period2 && parseDate(period2[1]);
+      const end2 = period2 && parseDate(period2[2]);
       const transactions = [];
       let accountNumber = null, openingBalance = null, closingBalance = null;
       let previous = null, statementTotals = null, state = "overview", invalid = false;
@@ -919,7 +942,7 @@ var BankStatementParser = (() => {
         }
         const match = line.match(transaction);
         if (match) {
-          const date = statementDate(match[1], start, end);
+          const date = statementDate(match[1], start2, end2);
           const printedAmount = toNumber(match[3]);
           const balance = toNumber(match[4]);
           const delta = Math.round((balance - previous) * 100);
@@ -950,7 +973,7 @@ var BankStatementParser = (() => {
         bank: "UOB",
         currency: "SGD",
         accountNumber,
-        statementPeriod: { start, end },
+        statementPeriod: { start: start2, end: end2 },
         openingBalance,
         closingBalance,
         transactions,
@@ -1004,7 +1027,7 @@ var BankStatementParser = (() => {
     parse(text) {
       text = normalizeHeadings2(text).replace(/^Business Growth Account[ \t]*\r?\n[ \t]*(?=\d{1,2} [a-z]{3} \d{4} to )/gim, "Business Growth Account ").replace(/^Date Date Description Cheque\s+Withdrawal Deposit Balance\s*$/gim, "Date Date Description Cheque Withdrawal Deposit Balance");
       const transactions = [];
-      let start, end, accountNumber, pagePeriod, pageAccount;
+      let start2, end2, accountNumber, pagePeriod, pageAccount;
       let openingBalance = null, closingBalance = null, statementTotals = null;
       let previous = null, state = "header";
       for (const raw of text.split(/\r?\n/)) {
@@ -1013,11 +1036,11 @@ var BankStatementParser = (() => {
         const range = line.match(period);
         if (range) {
           const from = checkedDate(range[1]), to = checkedDate(range[2]);
-          if (from > to || start && (+start !== +from || +end !== +to)) {
+          if (from > to || start2 && (+start2 !== +from || +end2 !== +to)) {
             throw new Error("Inconsistent OCBC statement periods.");
           }
-          start = from;
-          end = to;
+          start2 = from;
+          end2 = to;
           pagePeriod = true;
           state = "header";
           continue;
@@ -1069,9 +1092,9 @@ var BankStatementParser = (() => {
           transactions[transactions.length - 1].description += " " + line;
           continue;
         }
-        let date = checkedDate(row[1] + " " + start.getFullYear());
-        if (date < start) date = checkedDate(row[1] + " " + end.getFullYear());
-        if (date < start || date > end) throw new Error("OCBC posting outside statement period.");
+        let date = checkedDate(row[1] + " " + start2.getFullYear());
+        if (date < start2) date = checkedDate(row[1] + " " + end2.getFullYear());
+        if (date < start2 || date > end2) throw new Error("OCBC posting outside statement period.");
         const printedAmount = toNumber(row[3]), balance = toNumber(row[4]);
         const delta = Math.round(balance * 100) - Math.round(previous * 100);
         const tx = {
@@ -1094,7 +1117,7 @@ var BankStatementParser = (() => {
         bank: "OCBC",
         currency: "SGD",
         accountNumber,
-        statementPeriod: { start, end },
+        statementPeriod: { start: start2, end: end2 },
         openingBalance,
         closingBalance,
         statementTotals,
@@ -1152,8 +1175,8 @@ var BankStatementParser = (() => {
       const prefix = line.match(/\b(?:FAST|PAYNOW|GIRO|TRANSFER)\b(?:\s+(?:TRANSFER|PAYMENT|FROM|TO)\b)*/i);
       if (prefix) {
         transfer = true;
-        const end = prefix.index + prefix[0].length;
-        return line.slice(0, end) + maskParty(line.slice(end));
+        const end2 = prefix.index + prefix[0].length;
+        return line.slice(0, end2) + maskParty(line.slice(end2));
       }
       if (transfer) return maskParty(line);
       if (/^\s*[^\d].*\bPTE\.?\s+LTD\.?\s*$/i.test(line)) return maskParty(line);
@@ -1206,8 +1229,8 @@ var BankStatementParser = (() => {
           date: dayKey(tx.date)
         };
         rows.push(columns2.map((key) => {
-          var _a;
-          return (_a = row[key]) != null ? _a : "";
+          var _a2;
+          return (_a2 = row[key]) != null ? _a2 : "";
         }));
       }
     }
@@ -1246,11 +1269,11 @@ var BankStatementParser = (() => {
     return ["Total", debit ? movement.text : "0.00", credit ? movement.text : "0.00", closing2.text].join(" ");
   }
   function pageText(items) {
-    var _a;
+    var _a2;
     const fragments = [];
     let separated = false;
     for (const item of items) {
-      if (!((_a = item.str) == null ? void 0 : _a.trim())) {
+      if (!((_a2 = item.str) == null ? void 0 : _a2.trim())) {
         if (item.str) separated = true;
         continue;
       }
@@ -1299,8 +1322,8 @@ var BankStatementParser = (() => {
     try {
       const pdf = await task.promise;
       const pages = [];
-      for (let i = 1; i <= pdf.numPages; i++) {
-        const page = await pdf.getPage(i);
+      for (let i2 = 1; i2 <= pdf.numPages; i2++) {
+        const page = await pdf.getPage(i2);
         pages.push(pageText((await page.getTextContent()).items));
         page.cleanup();
       }
@@ -1310,9 +1333,753 @@ var BankStatementParser = (() => {
     }
   }
 
+  // node_modules/fflate/esm/browser.js
+  var u8 = Uint8Array;
+  var u16 = Uint16Array;
+  var i32 = Int32Array;
+  var fleb = new u8([
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    2,
+    3,
+    3,
+    3,
+    3,
+    4,
+    4,
+    4,
+    4,
+    5,
+    5,
+    5,
+    5,
+    0,
+    /* unused */
+    0,
+    0,
+    /* impossible */
+    0
+  ]);
+  var fdeb = new u8([
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    2,
+    2,
+    3,
+    3,
+    4,
+    4,
+    5,
+    5,
+    6,
+    6,
+    7,
+    7,
+    8,
+    8,
+    9,
+    9,
+    10,
+    10,
+    11,
+    11,
+    12,
+    12,
+    13,
+    13,
+    /* unused */
+    0,
+    0
+  ]);
+  var clim = new u8([16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]);
+  var freb = function(eb, start2) {
+    var b = new u16(31);
+    for (var i2 = 0; i2 < 31; ++i2) {
+      b[i2] = start2 += 1 << eb[i2 - 1];
+    }
+    var r = new i32(b[30]);
+    for (var i2 = 1; i2 < 30; ++i2) {
+      for (var j = b[i2]; j < b[i2 + 1]; ++j) {
+        r[j] = j - b[i2] << 5 | i2;
+      }
+    }
+    return { b, r };
+  };
+  var _a = freb(fleb, 2);
+  var fl = _a.b;
+  var revfl = _a.r;
+  fl[28] = 258, revfl[258] = 28;
+  var _b = freb(fdeb, 0);
+  var fd = _b.b;
+  var revfd = _b.r;
+  var rev = new u16(32768);
+  for (i = 0; i < 32768; ++i) {
+    x = (i & 43690) >> 1 | (i & 21845) << 1;
+    x = (x & 52428) >> 2 | (x & 13107) << 2;
+    x = (x & 61680) >> 4 | (x & 3855) << 4;
+    rev[i] = ((x & 65280) >> 8 | (x & 255) << 8) >> 1;
+  }
+  var x;
+  var i;
+  var hMap = (function(cd, mb, r) {
+    var s = cd.length;
+    var i2 = 0;
+    var l = new u16(mb);
+    for (; i2 < s; ++i2) {
+      if (cd[i2])
+        ++l[cd[i2] - 1];
+    }
+    var le = new u16(mb);
+    for (i2 = 1; i2 < mb; ++i2) {
+      le[i2] = le[i2 - 1] + l[i2 - 1] << 1;
+    }
+    var co;
+    if (r) {
+      co = new u16(1 << mb);
+      var rvb = 15 - mb;
+      for (i2 = 0; i2 < s; ++i2) {
+        if (cd[i2]) {
+          var sv = i2 << 4 | cd[i2];
+          var r_1 = mb - cd[i2];
+          var v = le[cd[i2] - 1]++ << r_1;
+          for (var m = v | (1 << r_1) - 1; v <= m; ++v) {
+            co[rev[v] >> rvb] = sv;
+          }
+        }
+      }
+    } else {
+      co = new u16(s);
+      for (i2 = 0; i2 < s; ++i2) {
+        if (cd[i2]) {
+          co[i2] = rev[le[cd[i2] - 1]++] >> 15 - cd[i2];
+        }
+      }
+    }
+    return co;
+  });
+  var flt = new u8(288);
+  for (i = 0; i < 144; ++i)
+    flt[i] = 8;
+  var i;
+  for (i = 144; i < 256; ++i)
+    flt[i] = 9;
+  var i;
+  for (i = 256; i < 280; ++i)
+    flt[i] = 7;
+  var i;
+  for (i = 280; i < 288; ++i)
+    flt[i] = 8;
+  var i;
+  var fdt = new u8(32);
+  for (i = 0; i < 32; ++i)
+    fdt[i] = 5;
+  var i;
+  var flm = /* @__PURE__ */ hMap(flt, 9, 0);
+  var fdm = /* @__PURE__ */ hMap(fdt, 5, 0);
+  var shft = function(p) {
+    return (p + 7) / 8 | 0;
+  };
+  var slc = function(v, s, e) {
+    if (s == null || s < 0)
+      s = 0;
+    if (e == null || e > v.length)
+      e = v.length;
+    return new u8(v.subarray(s, e));
+  };
+  var ec = [
+    "unexpected EOF",
+    "invalid block type",
+    "invalid length/literal",
+    "invalid distance",
+    "stream finished",
+    "no stream handler",
+    ,
+    // determined by compression function
+    "no callback",
+    "invalid UTF-8 data",
+    "invalid extra field",
+    "date not in range 1980-2099",
+    "filename too long",
+    "stream finishing",
+    "invalid zip data",
+    // determined by unknown compression method
+    "comment too long"
+  ];
+  var err = function(ind, msg, nt) {
+    var e = new Error(msg || ec[ind]);
+    e.code = ind;
+    if (Error.captureStackTrace)
+      Error.captureStackTrace(e, err);
+    if (!nt)
+      throw e;
+    return e;
+  };
+  var wbits = function(d, p, v) {
+    v <<= p & 7;
+    var o = p / 8 | 0;
+    d[o] |= v;
+    d[o + 1] |= v >> 8;
+  };
+  var wbits16 = function(d, p, v) {
+    v <<= p & 7;
+    var o = p / 8 | 0;
+    d[o] |= v;
+    d[o + 1] |= v >> 8;
+    d[o + 2] |= v >> 16;
+  };
+  var hTree = function(d, mb) {
+    var t = [];
+    for (var i2 = 0; i2 < d.length; ++i2) {
+      if (d[i2])
+        t.push({ s: i2, f: d[i2] });
+    }
+    var s = t.length;
+    var t2 = t.slice();
+    if (s <= 1) {
+      var c = s && t[0].s;
+      var v = new u8(c + 1);
+      v[c] = 1;
+      return { t: v, l: 1 };
+    }
+    t.sort(function(a, b) {
+      return a.f - b.f;
+    });
+    t.push({ s: -1, f: 25001 });
+    var l = t[0], r = t[1], i0 = 0, i1 = 1, i22 = 2;
+    t[0] = { s: -1, f: l.f + r.f, l, r };
+    while (i1 != s - 1) {
+      l = t[t[i0].f < t[i22].f ? i0++ : i22++];
+      r = t[i0 != i1 && t[i0].f < t[i22].f ? i0++ : i22++];
+      t[i1++] = { s: -1, f: l.f + r.f, l, r };
+    }
+    var maxSym = t2[0].s;
+    for (var i2 = 1; i2 < s; ++i2) {
+      if (t2[i2].s > maxSym)
+        maxSym = t2[i2].s;
+    }
+    var tr = new u16(maxSym + 1);
+    var mbt = ln(t[i1 - 1], tr, 0);
+    if (mbt > mb) {
+      var i2 = 0, dt = 0;
+      var lft = mbt - mb, cst = 1 << lft;
+      t2.sort(function(a, b) {
+        return tr[b.s] - tr[a.s] || a.f - b.f;
+      });
+      for (; i2 < s; ++i2) {
+        var i2_1 = t2[i2].s;
+        if (tr[i2_1] > mb) {
+          dt += cst - (1 << mbt - tr[i2_1]);
+          tr[i2_1] = mb;
+        } else
+          break;
+      }
+      dt >>= lft;
+      while (dt > 0) {
+        var i2_2 = t2[i2].s;
+        if (tr[i2_2] < mb)
+          dt -= 1 << mb - tr[i2_2]++ - 1;
+        else
+          ++i2;
+      }
+      for (; i2 >= 0 && dt; --i2) {
+        var i2_3 = t2[i2].s;
+        if (tr[i2_3] == mb) {
+          --tr[i2_3];
+          ++dt;
+        }
+      }
+      mbt = mb;
+    }
+    return { t: new u8(tr), l: mbt };
+  };
+  var ln = function(n, l, d) {
+    return n.s == -1 ? Math.max(ln(n.l, l, d + 1), ln(n.r, l, d + 1)) : l[n.s] = d;
+  };
+  var lc = function(c) {
+    var s = c.length;
+    while (s && !c[--s])
+      ;
+    var cl = new u16(++s);
+    var cli = 0, cln = c[0], cls = 1;
+    var w = function(v) {
+      cl[cli++] = v;
+    };
+    for (var i2 = 1; i2 <= s; ++i2) {
+      if (c[i2] == cln && i2 != s)
+        ++cls;
+      else {
+        if (!cln && cls > 2) {
+          for (; cls > 138; cls -= 138)
+            w(32754);
+          if (cls > 2) {
+            w(cls > 10 ? cls - 11 << 5 | 28690 : cls - 3 << 5 | 12305);
+            cls = 0;
+          }
+        } else if (cls > 3) {
+          w(cln), --cls;
+          for (; cls > 6; cls -= 6)
+            w(8304);
+          if (cls > 2)
+            w(cls - 3 << 5 | 8208), cls = 0;
+        }
+        while (cls--)
+          w(cln);
+        cls = 1;
+        cln = c[i2];
+      }
+    }
+    return { c: cl.subarray(0, cli), n: s };
+  };
+  var clen = function(cf, cl) {
+    var l = 0;
+    for (var i2 = 0; i2 < cl.length; ++i2)
+      l += cf[i2] * cl[i2];
+    return l;
+  };
+  var wfblk = function(out, pos, dat) {
+    var s = dat.length;
+    var o = shft(pos + 2);
+    out[o] = s;
+    out[o + 1] = s >> 8;
+    out[o + 2] = out[o] ^ 255;
+    out[o + 3] = out[o + 1] ^ 255;
+    for (var i2 = 0; i2 < s; ++i2)
+      out[o + i2 + 4] = dat[i2];
+    return (o + 4 + s) * 8;
+  };
+  var wblk = function(dat, out, final, syms, lf, df, eb, li, bs, bl, p) {
+    wbits(out, p++, final);
+    ++lf[256];
+    var _a2 = hTree(lf, 15), dlt = _a2.t, mlb = _a2.l;
+    var _b2 = hTree(df, 15), ddt = _b2.t, mdb = _b2.l;
+    var _c = lc(dlt), lclt = _c.c, nlc = _c.n;
+    var _d = lc(ddt), lcdt = _d.c, ndc = _d.n;
+    var lcfreq = new u16(19);
+    for (var i2 = 0; i2 < lclt.length; ++i2)
+      ++lcfreq[lclt[i2] & 31];
+    for (var i2 = 0; i2 < lcdt.length; ++i2)
+      ++lcfreq[lcdt[i2] & 31];
+    var _e = hTree(lcfreq, 7), lct = _e.t, mlcb = _e.l;
+    var nlcc = 19;
+    for (; nlcc > 4 && !lct[clim[nlcc - 1]]; --nlcc)
+      ;
+    var flen = bl + 5 << 3;
+    var ftlen = clen(lf, flt) + clen(df, fdt) + eb;
+    var dtlen = clen(lf, dlt) + clen(df, ddt) + eb + 14 + 3 * nlcc + clen(lcfreq, lct) + 2 * lcfreq[16] + 3 * lcfreq[17] + 7 * lcfreq[18];
+    if (bs >= 0 && flen <= ftlen && flen <= dtlen)
+      return wfblk(out, p, dat.subarray(bs, bs + bl));
+    var lm, ll, dm, dl;
+    wbits(out, p, 1 + (dtlen < ftlen)), p += 2;
+    if (dtlen < ftlen) {
+      lm = hMap(dlt, mlb, 0), ll = dlt, dm = hMap(ddt, mdb, 0), dl = ddt;
+      var llm = hMap(lct, mlcb, 0);
+      wbits(out, p, nlc - 257);
+      wbits(out, p + 5, ndc - 1);
+      wbits(out, p + 10, nlcc - 4);
+      p += 14;
+      for (var i2 = 0; i2 < nlcc; ++i2)
+        wbits(out, p + 3 * i2, lct[clim[i2]]);
+      p += 3 * nlcc;
+      var lcts = [lclt, lcdt];
+      for (var it = 0; it < 2; ++it) {
+        var clct = lcts[it];
+        for (var i2 = 0; i2 < clct.length; ++i2) {
+          var len = clct[i2] & 31;
+          wbits(out, p, llm[len]), p += lct[len];
+          if (len > 15)
+            wbits(out, p, clct[i2] >> 5 & 127), p += clct[i2] >> 12;
+        }
+      }
+    } else {
+      lm = flm, ll = flt, dm = fdm, dl = fdt;
+    }
+    for (var i2 = 0; i2 < li; ++i2) {
+      var sym = syms[i2];
+      if (sym > 255) {
+        var len = sym >> 18 & 31;
+        wbits16(out, p, lm[len + 257]), p += ll[len + 257];
+        if (len > 7)
+          wbits(out, p, sym >> 23 & 31), p += fleb[len];
+        var dst = sym & 31;
+        wbits16(out, p, dm[dst]), p += dl[dst];
+        if (dst > 3)
+          wbits16(out, p, sym >> 5 & 8191), p += fdeb[dst];
+      } else {
+        wbits16(out, p, lm[sym]), p += ll[sym];
+      }
+    }
+    wbits16(out, p, lm[256]);
+    return p + ll[256];
+  };
+  var deo = /* @__PURE__ */ new i32([65540, 131080, 131088, 131104, 262176, 1048704, 1048832, 2114560, 2117632]);
+  var et = /* @__PURE__ */ new u8(0);
+  var dflt = function(dat, lvl, plvl, pre, post, st) {
+    var s = st.z == null ? dat.length : st.z;
+    var o = new u8(pre + s + 5 * (1 + Math.ceil(s / 7e3)) + post);
+    var w = o.subarray(pre, o.length - post);
+    var lst = st.l;
+    var pos = (st.r || 0) & 7, wi = st.w || 0;
+    if (lvl) {
+      if (pos)
+        w[0] = st.r >> 3;
+      var opt = deo[lvl - 1];
+      var n = opt >> 13, c = opt & 8191;
+      var msk_1 = (1 << plvl) - 1;
+      var prev = st.p || new u16(32768), head = st.h || new u16(msk_1 + 1);
+      var bs1_1 = Math.ceil(plvl / 3), bs2_1 = 2 * bs1_1;
+      var hsh = function(i3) {
+        return (dat[i3] ^ dat[i3 + 1] << bs1_1 ^ dat[i3 + 2] << bs2_1) & msk_1;
+      };
+      var syms = new i32(25e3);
+      var lf = new u16(288), df = new u16(32);
+      var lc_1 = 0, eb = 0, i2 = st.i || 0, li = 0, bs = wi;
+      for (; i2 + 2 < s; ++i2) {
+        var hv = hsh(i2);
+        var imod = i2 & 32767, pimod = head[hv];
+        prev[imod] = pimod;
+        head[hv] = imod;
+        if (wi <= i2) {
+          var rem = s - i2;
+          if ((lc_1 > 7e3 || li > 24576) && (rem > 423 || !lst)) {
+            pos = wblk(dat, w, 0, syms, lf, df, eb, li, bs, i2 - bs, pos);
+            li = lc_1 = eb = 0, bs = i2;
+            for (var j = 0; j < 286; ++j)
+              lf[j] = 0;
+            for (var j = 0; j < 30; ++j)
+              df[j] = 0;
+          }
+          var l = 2, d = 0, ch_1 = c, dif = imod - pimod & 32767;
+          if (rem > 2 && hv == hsh(i2 - dif)) {
+            var maxn = Math.min(n, rem) - 1;
+            var maxd = Math.min(32767, i2);
+            var ml = Math.min(258, rem);
+            while (dif <= maxd && --ch_1 && imod != pimod) {
+              if (dat[i2 + l] == dat[i2 + l - dif]) {
+                var nl = 0;
+                for (; nl < ml && dat[i2 + nl] == dat[i2 + nl - dif]; ++nl)
+                  ;
+                if (nl > l) {
+                  l = nl, d = dif;
+                  if (nl > maxn)
+                    break;
+                  var mmd = Math.min(dif, nl - 2);
+                  var md = 0;
+                  for (var j = 0; j < mmd; ++j) {
+                    var ti = i2 - dif + j & 32767;
+                    var pti = prev[ti];
+                    var cd = ti - pti & 32767;
+                    if (cd > md)
+                      md = cd, pimod = ti;
+                  }
+                }
+              }
+              imod = pimod, pimod = prev[imod];
+              dif += imod - pimod & 32767;
+            }
+          }
+          if (d) {
+            syms[li++] = 268435456 | revfl[l] << 18 | revfd[d];
+            var lin = revfl[l] & 31, din = revfd[d] & 31;
+            eb += fleb[lin] + fdeb[din];
+            ++lf[257 + lin];
+            ++df[din];
+            wi = i2 + l;
+            ++lc_1;
+          } else {
+            syms[li++] = dat[i2];
+            ++lf[dat[i2]];
+          }
+        }
+      }
+      for (i2 = Math.max(i2, wi); i2 < s; ++i2) {
+        syms[li++] = dat[i2];
+        ++lf[dat[i2]];
+      }
+      pos = wblk(dat, w, lst, syms, lf, df, eb, li, bs, i2 - bs, pos);
+      if (!lst) {
+        st.r = pos & 7 | w[pos / 8 | 0] << 3;
+        pos -= 7;
+        st.h = head, st.p = prev, st.i = i2;
+      }
+    } else {
+      var z = Math.max(s, wi + lst);
+      for (var i2 = wi; i2 < z; i2 += 65535) {
+        var e = i2 + 65535;
+        if (e >= s) {
+          w[pos / 8 | 0] = lst;
+          e = s;
+        }
+        pos = wfblk(w, pos + 1, dat.subarray(i2, e));
+      }
+      st.i = s;
+    }
+    return slc(o, 0, pre + shft(pos) + post);
+  };
+  var crct = /* @__PURE__ */ (function() {
+    var t = new Int32Array(256);
+    for (var i2 = 0; i2 < 256; ++i2) {
+      var c = i2, k = 9;
+      while (--k)
+        c = (c & 1 && -306674912) ^ c >>> 1;
+      t[i2] = c;
+    }
+    return t;
+  })();
+  var crc = function() {
+    var c = -1;
+    return {
+      p: function(d) {
+        var cr = c;
+        for (var i2 = 0; i2 < d.length; ++i2)
+          cr = crct[cr & 255 ^ d[i2]] ^ cr >>> 8;
+        c = cr;
+      },
+      d: function() {
+        return ~c;
+      }
+    };
+  };
+  var dopt = function(dat, opt, pre, post, st) {
+    if (!st) {
+      st = { l: 1 };
+      if (opt.dictionary) {
+        var dict = opt.dictionary.subarray(-32768);
+        var newDat = new u8(dict.length + dat.length);
+        newDat.set(dict);
+        newDat.set(dat, dict.length);
+        dat = newDat;
+        st.w = dict.length;
+      }
+    }
+    return dflt(dat, opt.level == null ? 6 : opt.level, opt.mem == null ? st.l ? Math.ceil(Math.max(8, Math.min(13, Math.log(dat.length))) * 1.5) : 20 : 12 + opt.mem, pre, post, st);
+  };
+  var mrg = function(a, b) {
+    var o = {};
+    for (var k in a)
+      o[k] = a[k];
+    for (var k in b)
+      o[k] = b[k];
+    return o;
+  };
+  var wbytes = function(d, b, v) {
+    for (; v; ++b)
+      d[b] = v, v >>>= 8;
+  };
+  var wbytes8 = function(d, b, v) {
+    for (; v; ++b)
+      v -= d[b] = v % 256, v /= 256;
+  };
+  function deflateSync(data, opts) {
+    return dopt(data, opts || {}, 0, 0);
+  }
+  var fltn = function(d, p, t, o) {
+    for (var k in d) {
+      var val = d[k], n = p + k, op = o;
+      if (Array.isArray(val))
+        op = mrg(o, val[1]), val = val[0];
+      if (ArrayBuffer.isView(val))
+        t[n] = [val, op];
+      else {
+        t[n += "/"] = [new u8(0), op];
+        fltn(val, n, t, o);
+      }
+    }
+  };
+  var te = typeof TextEncoder != "undefined" && /* @__PURE__ */ new TextEncoder();
+  var td = typeof TextDecoder != "undefined" && /* @__PURE__ */ new TextDecoder();
+  var tds = 0;
+  try {
+    td.decode(et, { stream: true });
+    tds = 1;
+  } catch (e) {
+  }
+  function strToU8(str, latin1) {
+    if (latin1) {
+      var ar_1 = new u8(str.length);
+      for (var i2 = 0; i2 < str.length; ++i2)
+        ar_1[i2] = str.charCodeAt(i2);
+      return ar_1;
+    }
+    if (te)
+      return te.encode(str);
+    var l = str.length;
+    var ar = new u8(str.length + (str.length >> 1));
+    var ai = 0;
+    var w = function(v) {
+      ar[ai++] = v;
+    };
+    for (var i2 = 0; i2 < l; ++i2) {
+      if (ai + 5 > ar.length) {
+        var n = new u8(ai + 8 + (l - i2 << 1));
+        n.set(ar);
+        ar = n;
+      }
+      var c = str.charCodeAt(i2);
+      if (c < 128 || latin1)
+        w(c);
+      else if (c < 2048)
+        w(192 | c >> 6), w(128 | c & 63);
+      else if (c > 55295 && c < 57344)
+        c = 65536 + ((c & 1023) << 10) | str.charCodeAt(++i2) & 1023, w(240 | c >> 18), w(128 | c >> 12 & 63), w(128 | c >> 6 & 63), w(128 | c & 63);
+      else
+        w(224 | c >> 12), w(128 | c >> 6 & 63), w(128 | c & 63);
+    }
+    return slc(ar, 0, ai);
+  }
+  var exfl = function(ex) {
+    var le = 0;
+    if (ex) {
+      for (var k in ex) {
+        var l = ex[k].length;
+        le += l + 4;
+      }
+    }
+    if (le > 65535)
+      err(9);
+    return le;
+  };
+  var z64es = function(su, sc, lh) {
+    return Math.max(su, sc, lh) > 4294967295 ? lh < 0 ? 20 : 28 : 0;
+  };
+  var wzh = function(d, b, f, fn, u, c, ce, co) {
+    var fl2 = fn.length, col = co && co.length;
+    var ex = f.extra, su = f.size;
+    if (ex && ex[1])
+      err(9);
+    wbytes(d, b, ce >= 0 ? 33639248 : 67324752), b += 4;
+    if (ce >= 0)
+      d[b++] = 20, d[b++] = f.os;
+    d[b] = 20, b += 2;
+    d[b++] = f.flag << 1 | (c < 0 && 8), d[b++] = u && 8;
+    d[b++] = f.compression, d[b++] = f.compression >> 8;
+    var dt = new Date(f.mtime == null ? Date.now() : f.mtime), y = dt.getFullYear() - 1980;
+    if (y < 0 || y > 119)
+      err(10);
+    wbytes(d, b, y << 25 | dt.getMonth() + 1 << 21 | dt.getDate() << 16 | dt.getHours() << 11 | dt.getMinutes() << 5 | dt.getSeconds() >> 1), b += 4;
+    if (c >= 0) {
+      var z64s = z64es(su, c, ce);
+      if (z64s) {
+        var z64e = new u8(z64s - 4);
+        ex = mrg(ex || {}, { 1: z64e });
+        wbytes8(z64e, 0, su);
+        wbytes8(z64e, 8, c);
+        if (ce >= 0) {
+          wbytes8(z64e, 16, ce);
+          ce = 4294967295;
+        }
+        su = c = 4294967295;
+      }
+      wbytes(d, b, f.crc);
+      wbytes(d, b + 4, c);
+      wbytes(d, b + 8, su);
+    }
+    wbytes(d, b + 12, fl2);
+    wbytes(d, b + 14, exfl(ex)), b += 16;
+    if (ce >= 0) {
+      wbytes(d, b, col);
+      wbytes(d, b + 6, f.attrs);
+      wbytes(d, b + 10, ce), b += 14;
+    }
+    d.set(fn, b);
+    b += fl2;
+    for (var k in ex) {
+      var exf = ex[k], l = exf.length;
+      wbytes(d, b, +k);
+      wbytes(d, b + 2, l);
+      d.set(exf, b + 4), b += 4 + l;
+    }
+    if (col)
+      d.set(co, b), b += col;
+    return b;
+  };
+  var zfl = function(c, e) {
+    return c > 65535 || e > 4294967295 ? 98 : 22;
+  };
+  var wzf = function(o, b, p, c, d, e) {
+    if (c > 65535 || e > 4294967295) {
+      wbytes(o, b, 101075792);
+      o[b + 4] = 44;
+      o[b + 12] = o[b + 14] = 45;
+      wbytes8(o, b + 24, c);
+      wbytes8(o, b + 32, c);
+      wbytes8(o, b + 40, d);
+      wbytes8(o, b + 48, e);
+      wbytes(o, b + 56, 117853008);
+      wbytes8(o, b + 64, b + p);
+      o[b + 72] = 1;
+      c = 65535, d = e = 4294967295, b += 76;
+    }
+    wbytes(o, b, 101010256);
+    wbytes(o, b + 8, c);
+    wbytes(o, b + 10, c);
+    wbytes(o, b + 12, d);
+    wbytes(o, b + 16, e);
+  };
+  function zipSync(data, opts) {
+    if (!opts)
+      opts = {};
+    var r = /* @__PURE__ */ Object.create(null);
+    var files = [];
+    fltn(data, "", r, opts);
+    var o = 0;
+    var tot = 0;
+    for (var fn in r) {
+      var _a2 = r[fn], file = _a2[0], p = _a2[1];
+      var compression = p.level == 0 ? 0 : 8;
+      var f = strToU8(fn), s = f.length;
+      var com = p.comment, m = com && strToU8(com), ms = m ? m.length : 0;
+      var exl = exfl(p.extra);
+      if (s > 65535)
+        err(11);
+      if (ms > 65535)
+        err(15);
+      var d = compression ? deflateSync(file, p) : file, l = d.length;
+      var c = crc();
+      c.p(file);
+      files.push(mrg(p, {
+        size: file.length,
+        crc: c.d(),
+        c: d,
+        f,
+        m,
+        u: s != fn.length || m && com.length != ms,
+        o,
+        compression
+      }));
+      var linc = 30 + s + exl + z64es(file.length, l, -1) + l;
+      tot += linc + 46 + s + exl + z64es(file.length, l, o) + ms;
+      o += linc;
+    }
+    var out = new u8(tot + zfl(files.length, o)), oe = o, cdl = tot - o;
+    for (var i2 = 0; i2 < files.length; ++i2) {
+      var f = files[i2];
+      out.set(f.c, wzh(out, f.o, f, f.f, f.u, f.c.length, -1));
+      o = wzh(out, o, f, f.f, f.u, f.c.length, f.o, f.m);
+    }
+    wzf(out, o, 0, files.length, cdl, oe);
+    return out;
+  }
+
   // src/exporters/download.js
-  var columns = ["date", "description", "outgoing", "incoming", "balance", "currency", "bank", "accountNumber"];
-  var headers = ["Date", "Description", "Withdrawal", "Deposit", "Balance", "Currency", "Bank", "Account Number"];
+  var columns = ["date", "payerPayee", "description", "outgoing", "incoming", "balance", "classification", "remarks"];
+  var headers = ["Date", "Payer/Payee", "Description", "Withdrawal", "Deposit", "Balance", "Internal Classification", "Remarks"];
   var money2 = new Intl.NumberFormat("en-SG", {
     useGrouping: true,
     minimumFractionDigits: 2,
@@ -1325,47 +2092,111 @@ var BankStatementParser = (() => {
     const digits2 = String(statement.accountNumber || "").replace(/\D/g, "");
     return digits2.length > 4 ? digits2.slice(-4) : "XXXX";
   }
+  var start = (s) => {
+    var _a2;
+    return dayKey((_a2 = s.statementPeriod) == null ? void 0 : _a2.start);
+  };
+  var end = (s) => {
+    var _a2;
+    return dayKey((_a2 = s.statementPeriod) == null ? void 0 : _a2.end);
+  };
+  var month = (s) => {
+    var _a2;
+    return (end(s) || dayKey((_a2 = s.transactions.at(-1)) == null ? void 0 : _a2.date) || start(s)).slice(0, 7) || "UNDATED";
+  };
+  var identity = (s) => JSON.stringify([s.bank, s.accountNumber, s.currency]);
+  var cents = (value) => Math.round(value * 100);
+  function breakReason(previous, current) {
+    if (!/^\d{5,}$/.test(current.accountNumber)) return "Account unverified";
+    for (const s of [previous, current]) {
+      if (!s.balanceCheck.passed) return "Balance check failed";
+      if (!start(s) || !end(s) || start(s) > end(s) || s.transactions.some((t) => dayKey(t.date) < start(s) || dayKey(t.date) > end(s))) return "Period unverified";
+    }
+    if (start(current) <= end(previous)) return "Overlapping periods";
+    if (Date.parse(start(current)) - Date.parse(end(previous)) !== 864e5) return "Gap between statements";
+    if (!Number.isFinite(previous.closingBalance) || !Number.isFinite(current.openingBalance) || cents(previous.closingBalance) !== cents(current.openingBalance)) return "Balances do not connect";
+    return "";
+  }
+  function planBatch(input) {
+    const groups = /* @__PURE__ */ new Map(), tabs = [], duplicates = [], seen = /* @__PURE__ */ new Set();
+    for (const s of input) {
+      const key = identity(s);
+      const fingerprint = JSON.stringify([key, start(s), end(s), s.openingBalance, s.closingBalance, s.transactions]);
+      if (s.accountNumber && start(s) && end(s) && s.balanceCheck.passed) {
+        if (seen.has(fingerprint)) {
+          duplicates.push(s);
+          continue;
+        }
+        seen.add(fingerprint);
+      }
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(s);
+    }
+    const used = /* @__PURE__ */ new Set();
+    for (const group of groups.values()) {
+      group.sort((a, b) => start(a).localeCompare(start(b)) || end(a).localeCompare(end(b)));
+      const first = group[0];
+      const base = [first.bank, accountSuffix(first), first.currency].join(" ");
+      let reason = "";
+      for (let i2 = 1; i2 < group.length && !reason; i2++) reason = breakReason(group[i2 - 1], group[i2]);
+      for (const statements of reason ? group.map((s) => [s]) : [group]) {
+        const label = reason ? base + " " + month(statements[0]) : base;
+        let name = label.slice(0, 31);
+        for (let n = 2; used.has(name); n++) {
+          const suffix = " (" + n + ")";
+          name = label.slice(0, 31 - suffix.length) + suffix;
+        }
+        used.add(name);
+        tabs.push({ name, statements, reason });
+      }
+    }
+    return { tabs, duplicates, statements: tabs.flatMap((tab) => tab.statements) };
+  }
   function downloadName(statements) {
-    var _a, _b, _c;
     const first = statements[0];
-    const end = ((_a = first.statementPeriod) == null ? void 0 : _a.end) || ((_b = first.transactions.at(-1)) == null ? void 0 : _b.date) || ((_c = first.statementPeriod) == null ? void 0 : _c.start);
-    const month = dayKey(end).slice(0, 7) || "UNDATED";
-    const currency = statements.length > 1 ? "MULTI" : first.currency;
-    return [month, first.bank, accountSuffix(first), currency].join("_");
+    const months2 = statements.map(month).sort();
+    const range = months2[0] === months2.at(-1) ? months2[0] : months2[0] + "_to_" + months2.at(-1);
+    const same = statements.every((s) => s.bank === first.bank && s.accountNumber === first.accountNumber);
+    const currency = statements.every((s) => s.currency === first.currency) ? first.currency : "MULTI";
+    return [range, ...same ? [first.bank, accountSuffix(first)] : ["MULTI-ACCOUNT"], currency].join("_");
   }
   function previewData(statements) {
     const rows = [];
     let count = 0;
-    for (const statement of statements) {
+    const { tabs } = planBatch(statements);
+    for (const tab of tabs) for (const statement of tab.statements) {
       count += statement.transactions.length;
       if (rows.length >= 10) continue;
       const sample = { ...statement, transactions: statement.transactions.slice(0, 10 - rows.length) };
       rows.push(...toRows(sample, {
         includeHeaders: false,
-        columns: ["date", "currency", "description", "outgoing", "incoming", "balance"]
-      }));
+        columns: ["date", "payerPayee", "description", "outgoing", "incoming", "balance"]
+      }).map(([date, ...rest]) => [date, tab.name, ...rest]));
     }
-    return { rows, count };
+    return { rows, count, tabCount: tabs.length };
   }
-  function downloadCSV(statements) {
-    return headers.join(",") + "\r\n" + toCSV(statements, { columns, includeHeaders: false, escapeFormulas: true });
+  function downloadCSV(input) {
+    const { statements, tabs } = planBatch(input);
+    const base = downloadName(statements);
+    const csv = (tab) => headers.join(",") + "\r\n" + toCSV(tab.statements, { columns, includeHeaders: false, escapeFormulas: true });
+    if (tabs.length === 1) {
+      return { name: base + ".csv", type: "text/csv;charset=utf-8", data: csv(tabs[0]) };
+    }
+    const files = Object.fromEntries(tabs.map((tab) => [tab.name + ".csv", strToU8(csv(tab))]));
+    return { name: base + ".zip", type: "application/zip", data: zipSync(files, { level: 1 }) };
   }
-  function downloadWorkbook(statements, xlsx) {
-    var _a;
+  function downloadWorkbook(input, xlsx) {
+    var _a2;
     const book = xlsx.utils.book_new();
-    for (const statement of statements) {
-      const rows = toRows(statement, { columns, includeHeaders: false });
-      for (const row of rows) {
-        if (row[0]) row[0] = Date.parse(row[0] + "T00:00:00Z") / 864e5 + 25569;
-        row[7] = String(row[7]);
-      }
-      const sheet = xlsx.utils.aoa_to_sheet([headers, ...rows]);
-      sheet["!cols"] = [16, 55, 17, 17, 17, 12, 12, 22].map((wch) => ({ wch }));
+    const { tabs, statements } = planBatch(input);
+    const summary = [["Worksheet", "Start", "End", "Opening", "Withdrawals", "Deposits", "Closing", "Balance Check", "Continuity"]];
+    function append(name, rows, widths, amounts) {
+      const sheet = xlsx.utils.aoa_to_sheet(rows);
+      sheet["!cols"] = widths.map((wch) => ({ wch }));
       sheet["!autofilter"] = { ref: sheet["!ref"] };
-      for (let i = 2; i <= rows.length + 1; i++) {
-        if (((_a = sheet["A" + i]) == null ? void 0 : _a.t) === "n") sheet["A" + i].z = "dd mmm yyyy";
-        for (const column of ["C", "D", "E"]) {
-          const cell = sheet[column + i];
+      for (let i2 = 2; i2 <= rows.length; i2++) {
+        for (const column of amounts) {
+          const cell = sheet[column + i2];
           if ((cell == null ? void 0 : cell.t) === "n") {
             cell.z = "#,##0.00";
             const width = sheet["!cols"][column.charCodeAt(0) - 65];
@@ -1373,7 +2204,31 @@ var BankStatementParser = (() => {
           }
         }
       }
-      xlsx.utils.book_append_sheet(book, sheet, statement.currency);
+      xlsx.utils.book_append_sheet(book, sheet, name);
+      return sheet;
+    }
+    if (statements.length > 1) {
+      for (const tab of tabs) for (const s of tab.statements) {
+        const total = (field) => s.transactions.reduce((sum, t) => sum + cents(t[field] || 0), 0) / 100;
+        summary.push([
+          tab.name,
+          start(s),
+          end(s),
+          s.openingBalance,
+          total("outgoing"),
+          total("incoming"),
+          s.closingBalance,
+          s.balanceCheck.passed ? "Passed" : "Failed",
+          tab.reason || (tab.statements.length > 1 ? "Continuous" : "Single")
+        ]);
+      }
+      append("Summary", summary, [33, 15, 15, 17, 17, 17, 17, 19, 29], "DEFG");
+    }
+    for (const tab of tabs) {
+      const rows = toRows(tab.statements, { columns, includeHeaders: false });
+      for (const row of rows) if (row[0]) row[0] = Date.parse(row[0] + "T00:00:00Z") / 864e5 + 25569;
+      const sheet = append(tab.name, [headers, ...rows], [16, 30, 55, 17, 17, 17, 28, 40], "DEF");
+      for (let i2 = 2; i2 <= rows.length + 1; i2++) if (((_a2 = sheet["A" + i2]) == null ? void 0 : _a2.t) === "n") sheet["A" + i2].z = "dd mmm yyyy";
     }
     return book;
   }
