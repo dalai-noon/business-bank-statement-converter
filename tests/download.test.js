@@ -92,7 +92,8 @@ test('split discontinuities and prevent suffix collisions', () => {
     {statementPeriod:monthly(0).statementPeriod,closingBalance:2}]) {
     assert.equal(planBatch([monthly(0),{...monthly(1),...change}]).tabs.length,2);
   }
-  assert.match(planBatch([monthly(0),monthly(2)]).tabs[0].reason,/Gap/);
+  const gaps = planBatch([monthly(5),monthly(0),monthly(2),monthly(3)]).tabs;
+  assert.deepEqual(gaps.map(t => t.reason), ['', 'Gap: 2030-02-01 to 2030-02-28', '', 'Gap: 2030-05-01 to 2030-05-31']);
   const mixed = [monthly(0),{...monthly(1),accountNumber:'1000000007'}];
   assert.equal(new Set(planBatch(mixed).tabs.map(t=>t.name)).size,2);
   const files = unzipSync(downloadCSV(mixed).data);

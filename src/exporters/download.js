@@ -33,7 +33,13 @@ function breakReason(previous, current) {
         s.transactions.some(t => dayKey(t.date) < start(s) || dayKey(t.date) > end(s))) return 'Period unverified';
   }
   if (start(current) <= end(previous)) return 'Overlapping periods';
-  if (Date.parse(start(current)) - Date.parse(end(previous)) !== 86400000) return 'Gap between statements';
+  const day = 86400000;
+  const missingStart = Date.parse(end(previous)) + day;
+  const next = Date.parse(start(current));
+  if (next > missingStart) {
+    const iso = time => new Date(time).toISOString().slice(0, 10);
+    return 'Gap: ' + iso(missingStart) + ' to ' + iso(next - day);
+  }
   if (!Number.isFinite(previous.closingBalance) || !Number.isFinite(current.openingBalance) ||
       cents(previous.closingBalance) !== cents(current.openingBalance)) return 'Balances do not connect';
   return '';
@@ -57,17 +63,19 @@ export function planBatch(input) {
     group.sort((a,b) => start(a).localeCompare(start(b)) || end(a).localeCompare(end(b)));
     const first = group[0];
     const base = [first.bank, accountSuffix(first), first.currency].join(' ');
-    let reason = '';
-    for (let i = 1; i < group.length && !reason; i++) reason = breakReason(group[i-1], group[i]);
-    for (const statements of reason ? group.map(s => [s]) : [group]) {
-      const label = reason ? base + ' ' + month(statements[0]) : base;
+    const reasons = group.map((s, i) => i ? breakReason(group[i-1], s) : '');
+    const split = reasons.some(Boolean);
+    for (const [index, statements] of (split ? group.map(s => [s]) : [group]).entries()) {
+      const reason = reasons[index];
+      const label = split ? base + ' ' + month(statements[0]) : base;
       let name = label.slice(0,31);
       for (let n = 2; used.has(name); n++) {
         const suffix = ' (' + n + ')';
         name = label.slice(0,31 - suffix.length) + suffix;
       }
       used.add(name);
-      tabs.push({name, statements, reason});
+      const continuity = reason || (index ? 'Continuous' : group.length > 1 ? 'Start' : 'Single');
+      tabs.push({name, statements, reason, continuity: split ? continuity : 'Continuous'});
     }
   }
   return {tabs, duplicates, statements: tabs.flatMap(tab => tab.statements)};
@@ -133,9 +141,9 @@ export function downloadWorkbook(input, xlsx) {
     for (const tab of tabs) for (const s of tab.statements) {
       const total = field => s.transactions.reduce((sum,t) => sum + cents(t[field] || 0), 0) / 100;
       summary.push([tab.name, start(s), end(s), s.openingBalance, total('outgoing'), total('incoming'),
-        s.closingBalance, s.balanceCheck.passed ? 'Passed' : 'Failed', tab.reason || (tab.statements.length > 1 ? 'Continuous' : 'Single')]);
+        s.closingBalance, s.balanceCheck.passed ? 'Passed' : 'Failed', tab.continuity]);
     }
-    append('Summary', summary, [33,15,15,17,17,17,17,19,29], 'DEFG');
+    append('Summary', summary, [33,15,15,17,17,17,17,19,36], 'DEFG');
   }
   for (const tab of tabs) {
     const rows = toRows(tab.statements, {columns, includeHeaders:false});

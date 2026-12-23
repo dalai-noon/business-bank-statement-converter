@@ -1000,10 +1000,18 @@ var BankStatementParser = (() => {
       let start, end, accountNumber, pagePeriod, pageAccount;
       let openingBalance = null, closingBalance = null, statementTotals = null;
       let previous = null, state = "header";
+      const footer = /^(?:Please |Deposit Insurance|OCBC Bank|Page \d+ of )/i;
       for (const raw of text.split(/\r?\n/)) {
         const line = raw.trim().replace(/\s+/g, " ");
         if (!line) continue;
         const range = line.match(period);
+        if (state === "summary" && (footer.test(line) || range)) {
+          state = "summaryHeader";
+          pageAccount = pagePeriod = false;
+        }
+        if (state === "summaryHeader" && /^(?:Balance [BC]\/F|Total Withdrawals|\d{1,2} [a-z]{3} \d{1,2} )/i.test(line)) {
+          throw new Error("Unexpected OCBC data before summary header.");
+        }
         if (range) {
           const from = checkedDate(range[1]), to = checkedDate(range[2]);
           if (from > to || start && (+start !== +from || +end !== +to)) {
@@ -1012,7 +1020,7 @@ var BankStatementParser = (() => {
           start = from;
           end = to;
           pagePeriod = true;
-          state = "header";
+          if (state !== "summaryHeader") state = "header";
           continue;
         }
         const id = line.match(account);
@@ -1023,14 +1031,14 @@ var BankStatementParser = (() => {
           continue;
         }
         if (heading2.test(line)) {
-          if (!pageAccount || !pagePeriod || closingBalance !== null) {
+          if (!pageAccount || !pagePeriod || closingBalance !== null && state !== "summaryHeader") {
             throw new Error("Missing or unexpected OCBC page header.");
           }
           pageAccount = pagePeriod = false;
-          state = "rows";
+          state = state === "summaryHeader" ? "summary" : "rows";
           continue;
         }
-        if (state === "header") continue;
+        if (state === "header" || state === "summaryHeader") continue;
         if (state === "summary") {
           const summary = line.match(totals2);
           if (!summary) throw new Error("Missing OCBC withdrawal/deposit totals.");
@@ -1038,7 +1046,7 @@ var BankStatementParser = (() => {
           state = "header";
           continue;
         }
-        if (/^(?:Please |Deposit Insurance|OCBC Bank|Page \d+ of )/i.test(line)) {
+        if (footer.test(line)) {
           state = "header";
           continue;
         }

@@ -1030,10 +1030,18 @@ var BankStatementParser = (() => {
       let start2, end2, accountNumber, pagePeriod, pageAccount;
       let openingBalance = null, closingBalance = null, statementTotals = null;
       let previous = null, state = "header";
+      const footer = /^(?:Please |Deposit Insurance|OCBC Bank|Page \d+ of )/i;
       for (const raw of text.split(/\r?\n/)) {
         const line = raw.trim().replace(/\s+/g, " ");
         if (!line) continue;
         const range = line.match(period);
+        if (state === "summary" && (footer.test(line) || range)) {
+          state = "summaryHeader";
+          pageAccount = pagePeriod = false;
+        }
+        if (state === "summaryHeader" && /^(?:Balance [BC]\/F|Total Withdrawals|\d{1,2} [a-z]{3} \d{1,2} )/i.test(line)) {
+          throw new Error("Unexpected OCBC data before summary header.");
+        }
         if (range) {
           const from = checkedDate(range[1]), to = checkedDate(range[2]);
           if (from > to || start2 && (+start2 !== +from || +end2 !== +to)) {
@@ -1042,7 +1050,7 @@ var BankStatementParser = (() => {
           start2 = from;
           end2 = to;
           pagePeriod = true;
-          state = "header";
+          if (state !== "summaryHeader") state = "header";
           continue;
         }
         const id = line.match(account);
@@ -1053,14 +1061,14 @@ var BankStatementParser = (() => {
           continue;
         }
         if (heading2.test(line)) {
-          if (!pageAccount || !pagePeriod || closingBalance !== null) {
+          if (!pageAccount || !pagePeriod || closingBalance !== null && state !== "summaryHeader") {
             throw new Error("Missing or unexpected OCBC page header.");
           }
           pageAccount = pagePeriod = false;
-          state = "rows";
+          state = state === "summaryHeader" ? "summary" : "rows";
           continue;
         }
-        if (state === "header") continue;
+        if (state === "header" || state === "summaryHeader") continue;
         if (state === "summary") {
           const summary = line.match(totals2);
           if (!summary) throw new Error("Missing OCBC withdrawal/deposit totals.");
@@ -1068,7 +1076,7 @@ var BankStatementParser = (() => {
           state = "header";
           continue;
         }
-        if (/^(?:Please |Deposit Insurance|OCBC Bank|Page \d+ of )/i.test(line)) {
+        if (footer.test(line)) {
           state = "header";
           continue;
         }
@@ -2113,7 +2121,13 @@ var BankStatementParser = (() => {
       if (!start(s) || !end(s) || start(s) > end(s) || s.transactions.some((t) => dayKey(t.date) < start(s) || dayKey(t.date) > end(s))) return "Period unverified";
     }
     if (start(current) <= end(previous)) return "Overlapping periods";
-    if (Date.parse(start(current)) - Date.parse(end(previous)) !== 864e5) return "Gap between statements";
+    const day = 864e5;
+    const missingStart = Date.parse(end(previous)) + day;
+    const next = Date.parse(start(current));
+    if (next > missingStart) {
+      const iso = (time) => new Date(time).toISOString().slice(0, 10);
+      return "Gap: " + iso(missingStart) + " to " + iso(next - day);
+    }
     if (!Number.isFinite(previous.closingBalance) || !Number.isFinite(current.openingBalance) || cents(previous.closingBalance) !== cents(current.openingBalance)) return "Balances do not connect";
     return "";
   }
@@ -2137,17 +2151,19 @@ var BankStatementParser = (() => {
       group.sort((a, b) => start(a).localeCompare(start(b)) || end(a).localeCompare(end(b)));
       const first = group[0];
       const base = [first.bank, accountSuffix(first), first.currency].join(" ");
-      let reason = "";
-      for (let i2 = 1; i2 < group.length && !reason; i2++) reason = breakReason(group[i2 - 1], group[i2]);
-      for (const statements of reason ? group.map((s) => [s]) : [group]) {
-        const label = reason ? base + " " + month(statements[0]) : base;
+      const reasons = group.map((s, i2) => i2 ? breakReason(group[i2 - 1], s) : "");
+      const split = reasons.some(Boolean);
+      for (const [index, statements] of (split ? group.map((s) => [s]) : [group]).entries()) {
+        const reason = reasons[index];
+        const label = split ? base + " " + month(statements[0]) : base;
         let name = label.slice(0, 31);
         for (let n = 2; used.has(name); n++) {
           const suffix = " (" + n + ")";
           name = label.slice(0, 31 - suffix.length) + suffix;
         }
         used.add(name);
-        tabs.push({ name, statements, reason });
+        const continuity = reason || (index ? "Continuous" : group.length > 1 ? "Start" : "Single");
+        tabs.push({ name, statements, reason, continuity: split ? continuity : "Continuous" });
       }
     }
     return { tabs, duplicates, statements: tabs.flatMap((tab) => tab.statements) };
@@ -2219,10 +2235,10 @@ var BankStatementParser = (() => {
           total("incoming"),
           s.closingBalance,
           s.balanceCheck.passed ? "Passed" : "Failed",
-          tab.reason || (tab.statements.length > 1 ? "Continuous" : "Single")
+          tab.continuity
         ]);
       }
-      append("Summary", summary, [33, 15, 15, 17, 17, 17, 17, 19, 29], "DEFG");
+      append("Summary", summary, [33, 15, 15, 17, 17, 17, 17, 19, 36], "DEFG");
     }
     for (const tab of tabs) {
       const rows = toRows(tab.statements, { columns, includeHeaders: false });

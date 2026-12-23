@@ -99,3 +99,15 @@ test('OCBC can identify a complete Business Growth table without a text logo', (
     assert.throws(() => parseStatements(unbranded.replaceAll(missing, '')), /Unsupported/);
   }
 });
+
+test('OCBC delayed totals require a fresh matching header and verified amounts', () => {
+  const delayed = block => sample.replace('Total Withdrawals', 'Please see next page\nDeposit Insurance\n' +
+    block + '\nTotal Withdrawals');
+  assert.deepEqual(parseStatement(delayed(header)), parseStatement(sample));
+  for (const block of ['', header.replace('000000000000','000000000001'),
+    header.replace('29 Feb','28 Feb'), header.replace('Account No.', 'Missing'),
+    '28 Feb 28 Feb SAMPLE 1.00 1,061.10\n' + header]) {
+    assert.throws(() => parseStatement(delayed(block)));
+  }
+  assert.equal(parseStatement(delayed(header).replace('15.10 75.20','16.10 76.20')).balanceCheck.passed, false);
+});
