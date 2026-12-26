@@ -71,6 +71,10 @@ function readStatement(fileId) {
 
 Use Node.js 22 or later. Run `npm ci`, `npm run build` and `npm test`.
 The build regenerates both files in `dist/` and the browser copy in `docs/`.
+It also writes the lazily loaded `docs/statement-ocr.js` from the locked
+Tesseract.js, Tesseract.js Core and English model packages. Build before serving
+`docs/` locally to test scanned PDFs. The Pages workflow includes this generated
+asset automatically.
 
 Keep the existing fixtures when a bank changes its PDF. Add a separate
 regression case for the new format and run the full suite. Check both

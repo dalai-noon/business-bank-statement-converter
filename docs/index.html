@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.sheetjs.com https://cdn.jsdelivr.net; style-src 'unsafe-inline'; frame-src 'self'; worker-src blob:; connect-src 'none'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.sheetjs.com https://cdn.jsdelivr.net; style-src 'unsafe-inline'; frame-src 'self'; worker-src blob:; connect-src 'none'; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="msvalidate.01" content="DD516DA474952FB7A148A6481C353013">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Singapore Business Bank Statement Converter</title>
@@ -65,7 +65,7 @@
           "name": "Which Singapore business bank statements are supported?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "The converter reads supported business statement PDFs from DBS, OCBC, UOB and ANEXT Bank. Use a PDF with selectable text. Image-only scans cannot be read directly."
+            "text": "The converter reads supported business statement PDFs from DBS, OCBC, UOB and ANEXT Bank. It uses English text recognition on scanned pages without selectable text."
           }
         },
         {
@@ -230,7 +230,7 @@ The parser can miss or misread transactions even when the balance check passes. 
 <div class="scroll"><table><thead><tr><th>Date</th><th>Worksheet</th><th>Payer/Payee</th><th>Description</th><th>Withdrawal</th><th>Deposit</th><th>Balance</th></tr></thead><tbody></tbody></table></div>
 </section>
 </main>
-<script src="browser-bundle.js?v=391df8cf08b584e1"></script>
+<script src="browser-bundle.js?v=4c7a9863ce2ca394"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script>
 const api = BankStatementParser;
@@ -334,26 +334,45 @@ async function read(files) {
   reset();
   const current = request;
   const parsed = [], issues = [];
+  let scanReader;
   statusLine.textContent = 'Loading PDF reader...';
   try {
-    const pdf = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
-    pdf.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+    const pdf = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@=4.10.38/build/pdf.min.mjs');
+    pdf.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@=4.10.38/build/pdf.worker.min.mjs';
     for (const [index,file] of files.entries()) {
       if (current !== request) return;
       statusLine.textContent = 'Reading PDF ' + (index+1) + ' of ' + files.length + ' locally...';
       const label = 'PDF ' + (index+1);
+      let scanned = false;
       try {
-        const text = await api.extractPdfText(await file.arrayBuffer(), pdf);
-        const result = text.trim() ? parseFile(text) : 'No selectable text found. Use a text PDF or run OCR first.';
-        if (Array.isArray(result)) parsed.push(...result.map(s => ({...s, source: label})));
-        else issues.push(label + ' skipped. ' + result);
-      } catch {
-        issues.push(label + ' skipped. Choose an unlocked statement PDF.');
+        const text = await api.extractPdfText(await file.arrayBuffer(), pdf, {
+          async recognizePage(page, number, total) {
+            if (current !== request) throw new Error('Batch changed.');
+            statusLine.textContent = label + ' of ' + files.length +
+              ' · Recognizing scanned page ' + number + ' of ' + total + ' locally...';
+            scanReader ??= api.createScanReader();
+            scanned = true;
+            return scanReader.recognize(page);
+          }
+        });
+        if (current !== request) return;
+        const result = text.trim() ? parseFile(text) : 'No statement text found. Check the PDF and try again.';
+        if (Array.isArray(result)) {
+          parsed.push(...result.map(s => ({...s, source: label})));
+          if (scanned) issues.push(label + ' used OCR. Compare all exported rows with the original scan.');
+        } else {
+          issues.push(label + ' skipped. ' + (scanned ? 'OCR was used. ' : '') + result);
+        }
+      } catch (error) {
+        issues.push(label + ' skipped. ' + (error.name === 'ScanReadError' ? error.message :
+          'Choose an unlocked statement PDF.'));
       }
     }
   } catch {
     if (current === request) statusLine.textContent = 'Could not load the PDF reader. Reconnect and reload.';
     return;
+  } finally {
+    await scanReader?.close();
   }
   if (current !== request) return;
   const plan = api.planBatch(parsed);
@@ -460,7 +479,8 @@ if (location.protocol === 'file:') {
   document.getElementById('appearance').addEventListener('change', syncAppearance);
   frame.title = 'Singapore Business Bank Statement Converter';
   frame.setAttribute('sandbox', 'allow-scripts allow-downloads');
-  const policy = "default-src 'none'; script-src 'unsafe-inline' " + new URL('browser-bundle.js', location.href).href +
+  const policy = "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' " +
+    new URL('browser-bundle.js', location.href).href + ' ' + new URL('statement-ocr.js', location.href).href +
     " https://cdn.sheetjs.com https://cdn.jsdelivr.net;" +
     " style-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'";
   frame.srcdoc = '<!doctype html><html lang="en" data-appearance="' +
@@ -499,7 +519,7 @@ Sponsor</a>
 </details>
 <details>
 <summary>Which Singapore business bank statements are supported?</summary>
-<p>The converter reads supported business statement PDFs from DBS, OCBC, UOB and ANEXT Bank. Use a PDF with selectable text. Image-only scans cannot be read directly.</p>
+<p>The converter reads supported business statement PDFs from DBS, OCBC, UOB and ANEXT Bank. It uses English text recognition on scanned pages without selectable text.</p>
 </details>
 <details>
 <summary>Does the converter support multi-currency bank statements?</summary>

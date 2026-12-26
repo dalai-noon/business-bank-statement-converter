@@ -8,6 +8,10 @@
   "browser-consent.test.js": [
     "the browser gates both PDF entry points and consumes consent before starting a read"
   ],
+  "browser-ocr.test.js": [
+    "PDF extraction recognizes only scanned pages and preserves mixed page order",
+    "OCR rejoins printed columns and preserves evidence for an empty gross total"
+  ],
   "download.test.js": [
     "preview counts the full selection and CSV includes all transactions in source order",
     "the preview limit cannot hide a balance failure on the last row",

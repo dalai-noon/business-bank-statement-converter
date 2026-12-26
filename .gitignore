@@ -1,2 +1,3 @@
 node_modules/
+/docs/statement-ocr.js
 *.raw.txt

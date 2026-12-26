@@ -25,6 +25,7 @@ var BankStatementParser = (() => {
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
   var __getOwnPropNames = Object.getOwnPropertyNames;
   var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
   var __export = (target, all) => {
     for (var name in all)
       __defProp(target, name, { get: all[name], enumerable: true });
@@ -38,6 +39,7 @@ var BankStatementParser = (() => {
     return to;
   };
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+  var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
   // <stdin>
   var stdin_exports = {};
@@ -49,6 +51,7 @@ var BankStatementParser = (() => {
     accountSuffix: () => accountSuffix,
     assertStatementReadyForImport: () => assertStatementReadyForImport,
     checkStatementContinuity: () => checkStatementContinuity,
+    createScanReader: () => createScanReader,
     downloadCSV: () => downloadCSV,
     downloadName: () => downloadName,
     downloadWorkbook: () => downloadWorkbook,
@@ -1474,7 +1477,7 @@ var BankStatementParser = (() => {
       return total != null ? total : line;
     }).join("\n");
   }
-  async function extractPdfText(bytes, pdfjs = globalThis.pdfjsLib) {
+  async function extractPdfText(bytes, pdfjs = globalThis.pdfjsLib, { recognizePage } = {}) {
     if (!pdfjs) throw new Error("PDF reader unavailable. Check your connection and reload.");
     const task = pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false });
     try {
@@ -1482,8 +1485,16 @@ var BankStatementParser = (() => {
       const pages = [];
       for (let i2 = 1; i2 <= pdf.numPages; i2++) {
         const page = await pdf.getPage(i2);
-        pages.push(pageText((await page.getTextContent()).items));
-        page.cleanup();
+        try {
+          const text = pageText((await page.getTextContent()).items);
+          if (text.trim() || !recognizePage) {
+            pages.push(text);
+          } else if ((await page.getOperatorList()).fnArray.length) {
+            pages.push(await recognizePage(page, i2, pdf.numPages));
+          }
+        } finally {
+          page.cleanup();
+        }
       }
       return pages.join("\n");
     } finally {
@@ -2398,5 +2409,127 @@ var BankStatementParser = (() => {
     }
     return book;
   }
+
+  // src/extractors/browser-ocr.js
+  var assetsPromise;
+  function loadAssets() {
+    assetsPromise != null ? assetsPromise : assetsPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = new URL("statement-ocr.js", document.baseURI).href;
+      script.onload = () => {
+        script.remove();
+        const { Tesseract, StatementOcrWorker } = globalThis;
+        if ((Tesseract == null ? void 0 : Tesseract.createWorker) && StatementOcrWorker) resolve({ Tesseract, workerSource: StatementOcrWorker });
+        else reject(new Error("OCR assets were incomplete."));
+      };
+      script.onerror = () => {
+        script.remove();
+        reject(new Error("OCR assets could not load."));
+      };
+      document.head.append(script);
+    }).catch((error) => {
+      assetsPromise = void 0;
+      throw error;
+    });
+    return assetsPromise;
+  }
+  async function startWorker() {
+    const { Tesseract, workerSource } = await loadAssets();
+    const url = URL.createObjectURL(new Blob([workerSource], { type: "application/javascript" }));
+    try {
+      let timeout;
+      let expired = false;
+      const failure = new Promise((_, reject) => {
+        timeout = setTimeout(() => {
+          expired = true;
+          reject(new Error("OCR startup timed out."));
+        }, 6e4);
+      });
+      try {
+        const starting = Tesseract.createWorker("eng", Tesseract.OEM.LSTM_ONLY, {
+          workerPath: url,
+          workerBlobURL: false,
+          langPath: "statement-model:",
+          cacheMethod: "none",
+          errorHandler() {
+          }
+        });
+        starting.then((created) => {
+          if (expired) return created.terminate();
+        }, () => {
+        });
+        return await Promise.race([starting, failure]);
+      } finally {
+        clearTimeout(timeout);
+      }
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  function scanPageText(blocks) {
+    var _a2, _b2;
+    const items = [];
+    for (const block of blocks != null ? blocks : []) {
+      for (const paragraph of block.paragraphs) {
+        for (const line of paragraph.lines) {
+          const y = -((_b2 = (_a2 = line.baseline) == null ? void 0 : _a2.y0) != null ? _b2 : line.bbox.y1);
+          const height = line.bbox.y1 - line.bbox.y0;
+          for (const { text, bbox } of line.words) {
+            items.push({
+              str: text + " ",
+              transform: [1, 0, 0, 1, bbox.x0, y],
+              width: bbox.x1 - bbox.x0,
+              height
+            });
+          }
+        }
+      }
+    }
+    return pageText(items).replace(/^(\d{1,2})(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?=\s)/gim, "$1 $2");
+  }
+  function createScanReader() {
+    let worker;
+    return {
+      async recognize(page) {
+        try {
+          worker != null ? worker : worker = await startWorker();
+        } catch {
+          throw new ScanReadError("Could not load local OCR. Reconnect and try again, or use a PDF with selectable text.");
+        }
+        const canvas = document.createElement("canvas");
+        try {
+          const size = page.getViewport({ scale: 1 });
+          const scale = Math.min(
+            3,
+            4096 / Math.max(size.width, size.height),
+            Math.sqrt(8e6 / (size.width * size.height))
+          );
+          const viewport = page.getViewport({ scale });
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          await page.render({ canvasContext: canvas.getContext("2d"), viewport, annotationMode: 0 }).promise;
+          const image = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+          if (!image) throw new Error("Could not rasterize the PDF page.");
+          const { data } = await worker.recognize(image, { rotateAuto: true }, { blocks: true });
+          const text = scanPageText(data.blocks);
+          if (text.trim()) return text;
+          throw new Error("No text recognized.");
+        } catch {
+          throw new ScanReadError("Could not read a scanned page. Try a clearer scan or a PDF with selectable text.");
+        } finally {
+          canvas.width = canvas.height = 0;
+        }
+      },
+      async close() {
+        await (worker == null ? void 0 : worker.terminate());
+      }
+    };
+  }
+  var ScanReadError = class extends Error {
+    constructor() {
+      super(...arguments);
+      __publicField(this, "name", "ScanReadError");
+    }
+  };
   return __toCommonJS(stdin_exports);
 })();

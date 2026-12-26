@@ -29,7 +29,10 @@
     "release:check": "npm run build && node scripts/check-compatibility.js"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "@tesseract.js-data/eng": "1.0.0",
+    "esbuild": "^0.28.2",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0"
   },
   "dependencies": {
     "fflate": "0.8.4"

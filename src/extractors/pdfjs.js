@@ -82,7 +82,7 @@ export function pageText(items) {
   }).join('\n');
 }
 
-export async function extractPdfText(bytes, pdfjs = globalThis.pdfjsLib) {
+export async function extractPdfText(bytes, pdfjs = globalThis.pdfjsLib, { recognizePage } = {}) {
   if (!pdfjs) throw new Error('PDF reader unavailable. Check your connection and reload.');
   const task = pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false });
   try {
@@ -90,8 +90,16 @@ export async function extractPdfText(bytes, pdfjs = globalThis.pdfjsLib) {
     const pages = [];
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
-      pages.push(pageText((await page.getTextContent()).items));
-      page.cleanup();
+      try {
+        const text = pageText((await page.getTextContent()).items);
+        if (text.trim() || !recognizePage) {
+          pages.push(text);
+        } else if ((await page.getOperatorList()).fnArray.length) {
+          pages.push(await recognizePage(page, i, pdf.numPages));
+        }
+      } finally {
+        page.cleanup();
+      }
     }
     return pages.join('\n');
   } finally {

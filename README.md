@@ -7,7 +7,7 @@ Your statement stays in your browser. No installation or sign-in is needed.
 
 ## Supported Banks & Formats
 
-Use a business statement PDF with selectable text. Scanned images need text recognition first.
+Use a business statement PDF. The converter uses English OCR in your browser on scanned pages without selectable text.
 
 | Bank | Statement Format / Portal | Multi-Currency | Outputs |
 | --- | --- | --- | --- |
@@ -24,6 +24,8 @@ Use a business statement PDF with selectable text. Scanned images need text reco
    batch requires a fresh acknowledgement.
 2. Compare the first 10 rows and closing balance with the PDF. If you see several
    currencies, leave **All currencies** selected or pick the one you need.
+   For scans, compare the full export with the original. OCR can misread dates,
+   descriptions and digits.
 3. Look for **Balance Check Passed**. If a check fails, review that currency
    against the PDF. You can download a currency that passed separately.
 4. Click **Download Excel (.xlsx)** to open the transactions in a workbook.
@@ -91,8 +93,9 @@ PDF, screenshots and financial details.
 
 **Are my PDFs private? Can I work offline?**
 
-The browser reads your PDF locally without uploading it. The page loads PDF
-and Excel libraries from CDNs, so you may need an internet connection.
+The browser reads and recognizes your PDF locally. The page loads PDF
+and Excel libraries from CDNs and downloads the OCR engine and English model
+from the converter site when a scan needs them.
 
 **Which Singapore banks are supported?**
 
